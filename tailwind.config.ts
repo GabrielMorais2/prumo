@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 export default {
   darkMode: ["class"],
@@ -11,6 +12,12 @@ export default {
   theme: {
     extend: {
       colors: {
+        line: "#41414f",
+        subtle: "#b8b6c6",
+        lavender: "#bda8ff",
+        income: "#78d49a",
+        expense: "#ff888e",
+        balance: "#84bcff",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {
@@ -59,5 +66,5 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 } satisfies Config;
