@@ -1,11 +1,12 @@
-﻿"use client";
+"use client";
 
-import { useRef, useState, type ComponentProps, type FormEvent } from "react";
-import { FinanceSelect } from "@/components/FinanceSelect";
-import { Button } from "@/components/ui/button";
-import { EntryDialogFrame } from "@/components/EntryDialogFrame";
+import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+
+import { Notice } from "@/components/ui/feedback";
+import { CurrencyInput,EntryActions,EntryAmount,EntryForm,EntryNotes,EntryOptions,EntryPicker,EntrySection,EntrySegment,EntryText,FinancialEntryFrame,accountOption,cardOption,categoryOption,useEntryDraft } from "@/components/FinancialEntryForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useConfirmation } from "@/components/ui/confirm-dialog";
 import { currentCycle, nextCycle, shortDate, type CreditCard, type Invoice } from "@/lib/credit";
 import { iso } from "@/lib/format";
 import { asDecimal, methods, type Part, type Plan } from "@/lib/installments";
@@ -24,7 +25,7 @@ const titles = {
   cancel: "Cancelar parcelas", cancel_plan: "Cancelar parcelamento", advance: "Antecipar parcelas", pay: "Registrar pagamento",
 };
 
-export default function InstallmentDialog({ action, cards, accounts, categories, today, onClose, onSaved, embedded, onBusy, invoices = [] }: {
+export default function InstallmentDialog({ action, cards, accounts, categories, today, onClose, onSaved, embedded, onBusy, invoices = [], configuration }: {
   action: InstallmentAction;
   cards: CreditCard[];
   accounts: Account[];
@@ -33,22 +34,27 @@ export default function InstallmentDialog({ action, cards, accounts, categories,
   onClose: () => void;
   onSaved: (id: string) => void;
   embedded?: boolean;
+  configuration?:ReactNode;
   onBusy?: (busy: boolean) => void;
   invoices?: Invoice[];
 }) {
   const creating = action.type === "create";
+  const confirm = useConfirmation();
   const plan = "plan" in action ? action.plan : undefined;
-  const [method, setMethod] = useState(creating && action.cardId ? "card" : "boleto");
-  const [account, setAccount] = useState(accounts.find((item) => !item.archived_at)?.id ?? "");
+  const [method, setMethod] = useEntryDraft(creating&&action.cardId?"installment-credit-method":"installment-method",creating&&action.cardId?"card":"boleto");
+  const [account, setAccount] = useEntryDraft("account:bank",accounts.find((item) => !item.archived_at)?.id ?? "");
   const [card, setCard] = useState(creating && action.cardId ? action.cardId : cards.find((item) => !item.archived_at)?.id ?? "");
-  const [category, setCategory] = useState(plan?.category_id ?? "none");
-  const [inputMode, setInputMode] = useState("total");
-  const [value, setValue] = useState("");
-  const [quantity, setQuantity] = useState(3);
-  const [next, setNext] = useState(1);
-  const [started, setStarted] = useState(false);
-  const [purchaseDate, setPurchaseDate] = useState(today);
-  const [firstDate, setFirstDate] = useState(creating && action.cardId ? "" : today);
+  const [category, setCategory] = useEntryDraft("category:expense",plan?.category_id ?? "none");
+  const [inputMode, setInputMode] = useEntryDraft("installment-input-mode","total");
+  const [value, setValue] = useEntryDraft(inputMode==="part"?"installment-part-amount":"amount","");
+  const [countInput,setCountInput]=useEntryDraft("installment-quantity","3");
+  const quantity=Number(countInput);
+  const [nextInput,setNextInput]=useEntryDraft("installment-next","1");
+  const next=Number(nextInput);
+  const [startedValue,setStarted]=useEntryDraft("installment-started","no");
+  const started=startedValue==="yes";
+  const [purchaseDate, setPurchaseDate] = useEntryDraft("date",today);
+  const [firstDate, setFirstDate] = useEntryDraft(creating&&action.cardId?"installment-first-card":"installment-first-bank",creating&&action.cardId?"":today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef<string>(null);
@@ -91,7 +97,7 @@ export default function InstallmentDialog({ action, cards, accounts, categories,
     const get = (key: string) => String(fields.get(key) ?? "").trim();
     setError("");
     if (creating && (!validQuantity || total < count || total > 999999999999n || !Number.isInteger(next) || next < 1 || next > quantity + 1 ||
-      (credit ? !card : !account))) {
+      (credit ? !card : !account || account==="none"))) {
       setError("Confira o valor, a quantidade de parcelas e a forma de pagamento.");
       return;
     }
@@ -112,7 +118,7 @@ export default function InstallmentDialog({ action, cards, accounts, categories,
       setError("Informe o mês no formato AAAA-MM.");
       return;
     }
-    if (affectsMoney && !window.confirm(`Confirmar: ${titles[action.type].toLowerCase()}?`)) return;
+    if (affectsMoney && !await confirm({ title: titles[action.type], destructive: action.type === "cancel" || action.type === "cancel_plan" })) return;
 
     setSaving(true);
     onBusy?.(true);
@@ -149,97 +155,81 @@ export default function InstallmentDialog({ action, cards, accounts, categories,
     }
   }
 
-  return (
-    <EntryDialogFrame embedded={embedded} title={titles[action.type]} description="Gerencie os dados e compromissos da compra." saving={saving}>
-      <form onSubmit={submit} className="mt-4 space-y-4">
-        <fieldset disabled={saving} className="space-y-4">
-          {(creating || action.type === "update") && (
-            <>
-              <Field name="description" label="Descrição" defaultValue={plan?.description} maxLength={140} required />
-              <FinanceSelect id="installment-category" label="Categoria ou subcategoria" value={category} onChange={setCategory} disabled={saving}
-                options={[{ value: "none", label: "Sem categoria" }, ...categoryOptions.map((item) => ({
-                  value: item.id, label: item.parent_id ? `${expenseCategories.get(item.parent_id)?.name} / ${item.name}` : item.name,
-                }))]} />
-            </>
-          )}
-          {creating && (
-            <>
-              {(!embedded || !credit) && <FinanceSelect id="installment-method" label="Meio de pagamento" value={method}
-                onChange={(value) => { setMethod(value); setFirstDate(value === "card" ? "" : today); }} disabled={saving}
-                options={Object.entries(methods).filter(([value]) => !embedded || value !== "card").map(([value, label]) => ({ value, label }))} />}
-              {(!embedded || !credit) && <FinanceSelect id="installment-source" label={credit ? "Cartão" : "Conta"} value={credit ? card : account}
-                onChange={credit ? setCard : setAccount} disabled={saving}
-                options={(credit ? cards : accounts).filter((item) => !item.archived_at).map((item) => ({ value: item.id, label: item.name }))} />}
-              <FinanceSelect id="installment-value-mode" label="Calcular pelo" value={inputMode} onChange={setInputMode} disabled={saving}
-                options={[{ value: "total", label: "Valor total" }, { value: "part", label: "Valor da parcela" }]} />
-              <div className="grid grid-cols-2 gap-3">
-                <Field name="purchase-value" label={inputMode === "total" ? "Total (R$)" : "Parcela (R$)"} value={value}
-                  onChange={(event) => setValue(event.target.value)} inputMode="decimal" required />
-                <Field name="count" label="Quantidade" type="number" min={2} max={120} value={quantity || ""}
-                  onChange={(event) => { const value = Number(event.target.value); setQuantity(value); setNext((last) => Math.min(last, Math.max(1, value + 1))); }} required />
-              </div>
-              {total >= count && validQuantity && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  Total {formatCents(total)} · {formatCents(total / count)} por parcela
-                  {total % count > 0n && ` (+1 centavo nas primeiras ${total % count})`}
-                </p>
-              )}
-              <Field name="purchase" label="Data da compra" type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} required />
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={started}
-                onChange={(event) => { setStarted(event.target.checked); if (!event.target.checked) setNext(1); }} /> Parcelamento já iniciado</label>
-              {started && <Field name="next" label="Próxima parcela a pagar" type="number" min={1} max={quantity + 1} value={next || ""}
-                onChange={(event) => setNext(Number(event.target.value))} required />}
-              <Field key={method} name="first" label={credit ? "Mês de fechamento da primeira fatura a pagar" : "Data do próximo vencimento"}
-                type={credit ? "month" : "date"} value={firstDate} onChange={(event) => setFirstDate(event.target.value)} required={!credit || next > 1} />
-              {next > 1 && <Field name="historical" label="Valor já liquidado (opcional)" inputMode="decimal" />}
-              {preview.length > 0 && <ul aria-label="Prévia de vencimentos" className="rounded-md border border-border p-3 text-sm">
-                {preview.map((item) => <li key={item.number}>{item.number}/{quantity} · {shortDate(item.due)} · {formatCents(item.amount)}</li>)}
-                {quantity - next + 1 > preview.length && <li>Mais {quantity - next + 1 - preview.length} parcelas</li>}
-              </ul>}
-            </>
-          )}
-          {(creating || action.type === "update") && (
-            <div className="space-y-2">
-              <Label htmlFor="installment-notes">Observações</Label>
-              <textarea id="installment-notes" name="notes" defaultValue={plan?.notes} maxLength={2000}
-                className="min-h-16 w-full rounded-md border border-input bg-secondary px-3 py-2 text-sm" />
-            </div>
-          )}
-          {action.type === "edit" && (
-            <>
-              <Field name="edit-amount" label="Valor (R$)" inputMode="decimal" defaultValue={currentPart?.amount} required />
-              <Field name="date" label={credit ? "Mês de fechamento da fatura" : "Vencimento"} type={credit ? "month" : "date"}
-                defaultValue={credit ? currentPart?.competence.slice(0, 7) : currentPart?.due_on} required />
-            </>
-          )}
-          {(action.type === "pay" || action.type === "advance") && (
-            <Field name="date" label={action.type === "pay" ? "Data do pagamento" : "Data da antecipação"} type="date"
-              min={plan?.purchased_on} max={today} defaultValue={today} required />
-          )}
-          {action.type === "advance" && (
-            <>
-              <Field name="discount" label="Desconto total (R$)" inputMode="decimal" defaultValue="0" />
-              <p className="text-sm text-muted-foreground">{credit ? "As parcelas vão para uma fatura anterior. O caixa muda quando essa fatura for paga." : "As parcelas selecionadas serão liquidadas na data informada."}</p>
-            </>
-          )}
-          {(action.type === "cancel" || action.type === "cancel_plan") && (
-            <p className="text-sm text-muted-foreground">A operação extingue as obrigações em aberto e conserva os pagamentos já registrados.</p>
-          )}
-        </fieldset>
-        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Voltar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Confirmar"}</Button>
-        </div>
-      </form>
-    </EntryDialogFrame>
-  );
+  const buttonLabel=creating?"Adicionar compra":action.type==="edit"||action.type==="update"?"Salvar alterações":titles[action.type];
+  return <FinancialEntryFrame embedded={embedded} title={titles[action.type]} description="Organize os valores e vencimentos da compra." saving={saving} onClose={onClose}>
+    <EntryForm onSubmit={submit}>
+      <fieldset disabled={saving} className="grid gap-4">
+        {creating&&<CurrencyInput id="installment-purchase-value" name="purchase-value" label={inputMode==="total"?"Valor total da compra":"Valor da parcela"}
+          value={value} onValue={setValue} required />}
+        {(creating||action.type==="update")&&<>
+          <div className="space-y-2"><Label htmlFor="installment-description" required>Descrição</Label>
+            <EntryText draftKey="description" id="installment-description" name="description" defaultValue={plan?.description} maxLength={140} required placeholder="Ex.: Notebook" /></div>
+          <EntryPicker id="installment-category" label="Categoria ou subcategoria" value={category} onChange={setCategory} disabled={saving}
+            options={[{value:"none",label:"Sem categoria"},...categoryOptions.map((row)=>categoryOption(row,expenseCategories.get(row.parent_id??"")))]} />
+        </>}
+        {creating&&(!embedded||!credit)&&<EntryPicker id="installment-source" label={credit?"Cartão":"Conta financeira"}
+          value={credit?card:account} onChange={credit?setCard:setAccount} disabled={saving}
+          options={credit?cards.filter((row)=>!row.archived_at).map((row)=>cardOption(row)):accounts.filter((row)=>!row.archived_at).map(accountOption)} />}
+        {configuration}
+        {creating&&<EntrySection title="Parcelamento">
+          <EntrySegment id="installment-value-mode" label="Calcular pelo" value={inputMode} onChange={setInputMode}
+            options={[{value:"total",label:"Valor total"},{value:"part",label:"Valor da parcela"}]} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field name="count" label="Quantidade de parcelas" type="number" min={2} max={120} value={countInput}
+              onChange={(event)=>{const input=event.target.value;setCountInput(input);setNextInput(String(Math.min(next,Math.max(1,Number(input)+1))))}} required />
+            <Field name="purchase" label="Data da compra" type="date" value={purchaseDate} onChange={(event)=>setPurchaseDate(event.target.value)} required />
+          </div>
+          {total>=count&&validQuantity&&<div aria-live="polite" className="rounded-control bg-surface px-3 py-2">
+            <p className="font-semibold tabular-nums">{quantity}× de {formatCents(total/count)}</p>
+            <p className="mt-1 text-caption text-muted-foreground">Total {formatCents(total)}
+              {total%count>0n&&` · +1 centavo nas primeiras ${total%count} parcelas`}</p>
+          </div>}
+          <Field key={method} name="first" label={credit?"Mês de fechamento da primeira fatura a pagar":"Data do próximo vencimento"}
+            type={credit?"month":"date"} value={firstDate} onChange={(event)=>setFirstDate(event.target.value)} required={!credit||next>1} />
+          {preview.length>0&&<EntryOptions label="Ver prévia de vencimentos">
+            <ul className="grid gap-2 text-sm" aria-label="Prévia de vencimentos">
+              {preview.map((item)=><li key={item.number} className="flex flex-wrap justify-between gap-1"><span>{item.number}/{quantity} · {shortDate(item.due)}</span><strong>{formatCents(item.amount)}</strong></li>)}
+              {quantity-next+1>preview.length&&<li className="text-caption text-muted-foreground">Mais {quantity-next+1-preview.length} parcelas</li>}
+            </ul>
+          </EntryOptions>}
+        </EntrySection>}
+        {(creating||action.type==="update")&&<EntryOptions>
+          {creating&&<>
+            {(!embedded||!credit)&&<EntryPicker id="installment-method" label="Meio de pagamento" value={method}
+              onChange={(value)=>{setMethod(value);setFirstDate(value==="card"?"":today)}} disabled={saving}
+              options={Object.entries(methods).filter(([value])=>!embedded||value!=="card").map(([value,label])=>({value,label}))} />}
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={started}
+              onChange={(event)=>{setStarted(event.target.checked?"yes":"no");if(!event.target.checked)setNextInput("1")}} /> Parcelamento já iniciado</label>
+            {started&&<Field name="next" label="Próxima parcela a pagar" type="number" min={1} max={quantity+1} value={nextInput}
+              onChange={(event)=>setNextInput(event.target.value)} required />}
+            {next>1&&<div className="space-y-2"><Label htmlFor="installment-historical">Valor já liquidado (R$)</Label>
+              <EntryText draftKey="installment-historical" id="installment-historical" name="historical" inputMode="decimal" /></div>}
+          </>}
+          <EntryNotes id="installment-notes" defaultValue={plan?.notes} />
+        </EntryOptions>}
+        {action.type==="edit"&&<>
+          <EntryAmount id="installment-edit-amount" name="edit-amount" label="Valor da parcela" defaultValue={currentPart?.amount} />
+          <Field name="date" label={credit?"Mês de fechamento da fatura":"Vencimento"} type={credit?"month":"date"}
+            defaultValue={credit?currentPart?.competence.slice(0,7):currentPart?.due_on} required />
+        </>}
+        {(action.type==="pay"||action.type==="advance")&&<Field name="date" label={action.type==="pay"?"Data do pagamento":"Data da antecipação"} type="date"
+          min={plan?.purchased_on} max={today} defaultValue={today} required />}
+        {action.type==="advance"&&<>
+          <EntryAmount id="installment-discount" name="discount" label="Desconto total" defaultValue="0" required={false} />
+          <p className="text-sm text-muted-foreground">{credit?"As parcelas vão para uma fatura anterior. O caixa muda quando essa fatura for paga.":"As parcelas selecionadas serão liquidadas na data informada."}</p>
+        </>}
+        {(action.type==="cancel"||action.type==="cancel_plan")&&<p className="text-sm text-muted-foreground">A operação extingue as obrigações em aberto e conserva os pagamentos já registrados.</p>}
+      </fieldset>
+      {error&&<div className="mt-3"><Notice tone="error">{error}</Notice></div>}
+      <EntryActions saving={saving} label={buttonLabel} back="Voltar" />
+    </EntryForm>
+  </FinancialEntryFrame>;
 }
 
 function Field({ name, label, ...input }: ComponentProps<typeof Input> & { name: string; label: string }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={`installment-${name}`}>{label}</Label>
+      <Label htmlFor={`installment-${name}`} required={input.required}>{label}</Label>
       <Input id={`installment-${name}`} name={name} {...input} />
     </div>
   );

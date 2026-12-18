@@ -1,4 +1,4 @@
-﻿# Minhas Finanças
+# Prumo
 
 Aplicação Next.js para registrar receitas e despesas com autenticação e banco de dados no Supabase.
 
@@ -257,3 +257,8 @@ Aplique [202611260004_unified_recurring.sql](supabase/migrations/202611260004_un
 depois da 003. Consulte o [guia de banco e implantação](DATABASE.md),
 as [regras de negócio](BUSINESS_RULES.md), a [arquitetura](ARCHITECTURE.md)
 e os [requisitos](REQUIREMENTS.md).
+
+## Design System
+
+Consulte [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) para tokens, componentes,
+temas e orientações de interface.

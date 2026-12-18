@@ -1,29 +1,42 @@
-﻿"use client";
+"use client";
 
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CreditCard as CardIcon, LayoutGrid, List, LogOut, Plus, Search, Tag, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CreditCard as CardIcon, ChartNoAxesCombined, Target, ChartPie, LineChart, LayoutGrid, List, Plus, Tag, Wallet } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Fragment, Suspense, useEffect, useState } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ApplicationSidebar, PageHeader } from "@/components/AppChrome";
+import { AppearanceMenu } from "@/components/AppearanceMenu";
+import { FinancialSummaryCard, FinancialValue, MonthSelector } from "@/components/FinancialPresentation";
+import { EmptyState, LoadingSkeleton, Notice, StatusBadge } from "@/components/ui/feedback";
+import { useConfirmation } from "@/components/ui/confirm-dialog";
+import { appName } from "@/lib/appearance";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { TransactionFilters } from "@/components/TransactionFilters";
 import { FinanceSelect } from "@/components/FinanceSelect";
 import CategoryManager, { CategoryIcon, type CategoryWrite } from "@/components/CategoryManager";
-import Donut, { type Slice } from "@/components/Donut";
 import NewAccountDialog, { type AccountWrite } from "@/components/NewAccountDialog";
 import NewTransactionDialog from "@/components/NewTransactionDialog";
 import CreditActionDialog, { type CreditAction } from "@/components/CreditActionDialog";
 import CreditWorkspace, { cycleLabel, InvoiceDetails } from "@/components/CreditWorkspace";
 import InstallmentDialog, { type InstallmentAction } from "@/components/InstallmentDialog";
 import InstallmentWorkspace from "@/components/InstallmentWorkspace";
+import BudgetsWorkspace from "@/components/BudgetsWorkspace";
+import { budgetAlertText, budgetMetrics, budgetPlanning, budgetReserves, budgetTransactionUrl, type BudgetAlert, type BudgetEntry, type BudgetMonth } from "@/lib/budgets";
+import FinanceOverview, { type Recent } from "@/components/FinanceOverview";
+import ReportsWorkspace from "@/components/ReportsWorkspace";
+import { defaultReportFilters, reportTransactionsUrl, type DateRange, type ReportFilters } from "@/lib/reports";
+import FinancialGoalsWorkspace from "@/components/FinancialGoalsWorkspace";
+import { financialGoalError, goalAccountTotals, goalFundingSeries, goalMetrics, groupGoalEvents, type Goal, type GoalAvailability, type GoalEvent, type GoalFunding, type GoalSeries } from "@/lib/financial-goals";
+import InvestmentWorkspace from "@/components/InvestmentWorkspace";
+import { investmentMetrics, investmentLabels, type InvestmentHistory, type InvestmentMonth, type Position, type ScopeBalance, type Valuation } from "@/lib/investments";
 import GlobalEntryDialog, { type EntryPreset } from "@/components/GlobalEntryDialog";
 import RecurrenceDialog, { type RecurrenceAction } from "@/components/RecurrenceDialog";
 import RecurrenceWorkspace from "@/components/RecurrenceWorkspace";
 import { loadRecurrences, occurrenceUrl } from "@/lib/recurrences";
 import { loadInstallments, planUrl } from "@/lib/installments";
-import { invoiceStatus, loadCreditData, money, shortDate, type CreditCard } from "@/lib/credit";
+import { invoiceStatus, loadCreditData, readPages, money, shortDate, type CreditCard } from "@/lib/credit";
 import { iso, MESES } from "@/lib/format";
 import { cents, formatCents } from "@/lib/money";
 import { supabase } from "@/lib/supabase";
@@ -34,17 +47,37 @@ const tabs = [
   { id: "transactions", label: "Transações", icon: List },
   { id: "accounts", label: "Contas", icon: Wallet },
   { id: "cards", label: "Cartões", icon: CardIcon },
+  { id: "investments", label: "Investimentos", icon: ChartNoAxesCombined },
+  { id: "goals", label: "Metas financeiras", icon: Target },
+  { id: "budgets", label: "Orçamentos", icon: ChartPie },
+  { id: "reports", label: "Relatórios", icon: LineChart },
   { id: "categories", label: "Categorias", icon: Tag },
 ] as const;
 
 type Tab = (typeof tabs)[number]["id"];
+
+async function loadFinancialGoals(today:string,details:boolean) {
+  const [goals,events,availability,funding,expenses,links]=await Promise.all([
+    readPages<Goal>((from,to)=>supabase.from("financial_goals")
+      .select("id,name,description,kind,target::text,starts_on,deadline,plan_mode,plan_value::text,priority,color,icon,account_id,emergency_cost::text,emergency_months,status")
+      .order("id").range(from,to)),
+    readPages<GoalEvent>((from,to)=>supabase.from("financial_goal_events")
+      .select("sequence,goal_id,account_id,transfer_id,expense_id,purchase_id,related_goal_id,kind,delta::text,happened_on").order("sequence").range(from,to)),
+    readPages<GoalAvailability>((from,to)=>supabase.rpc("financial_goal_availability",{p_today:today}).order("account_id").range(from,to)),
+    details ? readPages<GoalFunding>((from,to)=>supabase.rpc("financial_goal_funding",{p_today:today}).order("date",{ascending:false}).order("id").range(from,to)) : [],
+    details ? readPages<GoalFunding>((from,to)=>supabase.rpc("financial_goal_expenses",{p_today:today}).order("date",{ascending:false}).order("id").range(from,to)) : [],
+    readPages<GoalSeries>((from,to)=>supabase.from("financial_goal_series").select("goal_id,rule_id,amount::text")
+      .order("goal_id").order("rule_id").range(from,to)),
+  ]);
+  return {goals,events,availability,funding,expenses,links};
+}
 
 async function loadTransactions(start: string, end: string) {
   const rows: Transaction[] = [];
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await supabase.from("financial_entries")
-      .select("id,description,amount,kind,date,due_date,settled_date,status,category_id,account_id,destination_account_id,card_id,invoice_id,entry_source,installment_plan_id,recurring_occurrence_id,notes,payment_method")
+      .select("id,description,amount,kind,date,due_date,settled_date,status,category_id,account_id,destination_account_id,card_id,invoice_id,entry_source,installment_plan_id,recurring_occurrence_id,notes,payment_method,investment_nature,source_position_id,destination_position_id,fee,transfer_version,redemption_return")
       .gte("date", start).lte("date", end)
       .order("date", { ascending: false }).order("id").order("entry_source")
       .range(offset, offset + batchSize - 1);
@@ -54,56 +87,14 @@ async function loadTransactions(start: string, end: string) {
   }
 }
 
-function categorySlices(transactions: Transaction[], categories: Map<string, Category>, kind: Kind) {
-  const totals = new Map<string, bigint>();
-  for (const transaction of transactions) {
-    if (transaction.kind !== kind) continue;
-    const category = categories.get(transaction.category_id ?? "");
-    const id = category?.parent_id ?? category?.id ?? "";
-    totals.set(id, (totals.get(id) ?? 0n) + cents(transaction.amount));
-  }
-
-  return [...totals].sort((a, b) => a[1] > b[1] ? -1 : a[1] < b[1] ? 1 : 0).map(([id, value]) => ({
-    id, value: Number(value), exact: value,
-    label: categories.get(id)?.name ?? "Sem categoria",
-    color: categories.get(id)?.color ?? "#a99cce",
-  }));
-}
-
-function CategoryChart({ title, total, slices }: { title: string; total: bigint; slices: (Slice & { exact: bigint })[] }) {
-  return (
-    <Card className="rounded-2xl border-border p-5 sm:p-6">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <div className="mt-5 grid items-center gap-5 sm:grid-cols-[9rem_minmax(0,1fr)]">
-        <figure className="relative mx-auto size-36" aria-label={`Total de ${title.toLowerCase()}: ${formatCents(total)}`}>
-          <Donut slices={slices.filter((slice) => slice.value > 0)} />
-          <div className="absolute inset-0 grid place-content-center text-center" aria-hidden>
-            <span className="text-xs text-muted-foreground">Total</span>
-            <strong className="text-sm tabular-nums">{formatCents(total)}</strong>
-          </div>
-        </figure>
-        {slices.length ? (
-          <ul className="max-h-44 space-y-3 overflow-y-auto text-sm">
-            {slices.map((slice) => (
-              <li key={slice.id} className="flex items-center gap-2">
-                <span className="size-2 shrink-0 rounded-full" style={{ background: slice.color }} />
-                <span className="min-w-0 flex-1 break-words text-muted-foreground">{slice.label}</span>
-                <span className="shrink-0 font-medium tabular-nums">{formatCents(slice.exact)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="text-center text-sm text-muted-foreground sm:text-left">Sem movimentações no período.</p>}
-      </div>
-    </Card>
-  );
-}
-
 export default function Dashboard() {
   return <Suspense><FinanceDashboard /></Suspense>;
 }
 
 function FinanceDashboard() {
   const router = useRouter();
+  const confirm = useConfirmation();
+  const [collapsed, setCollapsed] = useState(false);
   const searchParams = useSearchParams();
   const oldTab = searchParams.get("aba");
   const oldView = oldTab === "installments" || oldTab === "parcelamentos" ? "installments"
@@ -122,11 +113,30 @@ function FinanceDashboard() {
     if(oldView)router.replace(oldView==="installments"&&selectedPlanId?planUrl(selectedPlanId):`/?aba=transactions&visao=${oldView}`);
   },[oldView,selectedPlanId,router]);
   const [user, setUser] = useState<{ email: string } | null>(null);
-  const [period, setPeriod] = useState(() => new Date());
+  const [period,setPeriod]=useState(()=>{
+    const requested=searchParams.get("mes");
+    return requested&&/^\d{4}-(0[1-9]|1[0-2])$/.test(requested)?new Date(requested+"-01T12:00:00"):new Date();
+  });
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [upcomingBank,setUpcomingBank]=useState<{id:string;description:string;due_date:string;amount:string;kind:string}[]>([]);
+  const [recent,setRecent]=useState<Recent[]>([]);
+  const [obligations, setObligations] = useState({ card_debt:"0", card_credit:"0", other_debt:"0" });
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [investments, setInvestments] = useState<{months: InvestmentMonth[]; scopes: ScopeBalance[]; valuations: Valuation[]; history: InvestmentHistory[]}>({
+    months: [], scopes: [], valuations: [], history: [],
+  });
+  const [goalData,setGoalData]=useState<{goals:Goal[];events:GoalEvent[];availability:GoalAvailability[];funding:GoalFunding[];expenses:GoalFunding[];links:GoalSeries[]}>({
+    goals:[],events:[],availability:[],funding:[],expenses:[],links:[],
+  });
+  const showInvestments = tab === "investments";
+  const showGoals = tab === "goals";
+  const showHome = tab === "overview";
+  const needsEntries=tab==="transactions"||showInvestments;
+  const loadBudget = tab === "budgets" || showHome;
+  const [budget,setBudget]=useState<BudgetMonth>();
+  const [budgetNotice,setBudgetNotice]=useState("");
+  const budgetCheck=useRef(0);
   const [balances, setBalances] = useState<AccountBalance[]>([]);
   const [todayBalances, setTodayBalances] = useState<AccountBalance[]>([]);
   const [creditData, setCreditData] = useState<Awaited<ReturnType<typeof loadCreditData>>>();
@@ -148,13 +158,16 @@ function FinanceDashboard() {
   const [entryDraft, setEntryDraft] = useState<{ entry: Transaction; mode: "edit" | "duplicate" }>();
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountDraft, setAccountDraft] = useState<Account>();
-  const [filter, setFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [subCategoryFilter, setSubCategoryFilter] = useState("all");
-  const [accountFilter, setAccountFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [filter, setFilter] = useState(searchParams.get("tipo")??"all");
+  const [categoryFilter, setCategoryFilter] = useState(searchParams.get("categoria")??"all");
+  const [subCategoryFilter, setSubCategoryFilter] = useState(searchParams.get("subcategoria")??"all");
+  const [accountFilter, setAccountFilter] = useState(searchParams.get("conta")??"all");
+  const [cardFilter,setCardFilter]=useState(searchParams.get("cartao")??"all");
+  const [timingFilter,setTimingFilter]=useState(searchParams.get("momento")??"all");
+  const [drillCutOff,setDrillCutOff]=useState(searchParams.get("corte")??"");
+  const [statusFilter, setStatusFilter] = useState(searchParams.get("status")??"all");
+  const [from, setFrom] = useState(searchParams.get("de")??"");
+  const [to, setTo] = useState(searchParams.get("ate")??"");
   const [query, setQuery] = useState("");
 
   const year = period.getFullYear();
@@ -163,8 +176,6 @@ function FinanceDashboard() {
   const end = iso(year, month, new Date(year, month + 1, 0).getDate());
   const now = new Date();
   const today = iso(now.getFullYear(), now.getMonth(), now.getDate());
-  const upcomingDate = new Date(now.getFullYear(),now.getMonth(),now.getDate()+30);
-  const upcomingEnd = iso(upcomingDate.getFullYear(),upcomingDate.getMonth(),upcomingDate.getDate());
   const validRange = !from || !to || from <= to;
   const customRange = tab === "transactions" && validRange && Boolean(from && to);
   const queryStart = customRange ? from : start;
@@ -174,7 +185,7 @@ function FinanceDashboard() {
   const maxHorizon = iso(now.getFullYear()+5,now.getMonth(),Math.min(now.getDate(),new Date(now.getFullYear()+5,now.getMonth()+1,0).getDate()));
   const requestedHorizon = [defaultHorizon,extendedHorizon,queryEnd].sort().at(-1)!;
   const horizon = requestedHorizon < maxHorizon ? requestedHorizon : maxHorizon;
-  const loadKey = `${start}:${queryStart}:${queryEnd}:${asOf}:${horizon}:${revision}`;
+  const loadKey = `${start}:${queryStart}:${queryEnd}:${asOf}:${horizon}:${revision}:${showInvestments}:${showGoals}:${loadBudget}:${showHome}:${needsEntries}`;
 
   useEffect(() => {
     let active = true;
@@ -193,20 +204,32 @@ function FinanceDashboard() {
     async function load() {
       const recurrenceResult=await loadRecurrences(horizon).catch(()=>null);
       if(!active)return;
-      const [categoryResult, accountResult, transactionResult, balanceResult, creditResult, installmentResult, actualResult, upcomingResult] = await Promise.all([
+      const [categoryResult, accountResult, transactionResult, balanceResult, creditResult, installmentResult, actualResult, recentResult, positionResult, monthlyResult, scopeResult, valuationResult, historyResult, goalResult, obligationResult, budgetResult] = await Promise.all([
         supabase.from("categories").select("id,name,kind,color,icon,parent_id,archived_at").order("name"),
-        supabase.from("accounts").select("id,name,type,initial_balance,include_available,include_net_worth,archived_at").order("created_at"),
-        loadTransactions(queryStart, queryEnd),
+        supabase.from("accounts").select("id,name,type,initial_balance,include_available,include_net_worth,archived_at,institution,initial_on,color,icon,notes,liquidity,restricted,investment_mode").order("created_at"),
+        needsEntries?loadTransactions(queryStart, queryEnd):{error:null,data:[] as Transaction[]},
         supabase.rpc("finance_balances", { p_as_of: asOf, p_horizon: end }),
         loadCreditData().catch(() => null),
         loadInstallments().catch(() => null),
         asOf !== today ? supabase.rpc("finance_balances", { p_as_of: today, p_horizon: today }) : null,
-        supabase.from("financial_entries").select("id,description,due_date,amount,kind").eq("status","pending")
-          .gte("due_date",today).lte("due_date",upcomingEnd).order("due_date").order("id").limit(6),
+        showHome?supabase.from("financial_entries")
+          .select("id,entry_source,description,date,amount,kind,status,account_id,destination_account_id,card_id,category_id,investment_nature")
+          .lte("date",asOf).order("date",{ascending:false}).order("id").order("entry_source").limit(6):null,
+        readPages<Position>((from,to) => supabase.from("investment_positions").select("*").order("name").order("id").range(from,to)).catch(() => null),
+        supabase.rpc("investment_monthly", { p_month:start, p_as_of:asOf }),
+        showInvestments ? readPages<ScopeBalance>((from,to) => supabase.rpc("finance_scope_balances", { p_as_of:asOf, p_horizon:end })
+          .order("account_id").order("position_id").range(from,to)).catch(() => null) : [],
+        showInvestments ? readPages<Valuation>((from,to) => supabase.from("investment_valuations")
+          .select("id,account_id,position_id,valued_on,value,previous_value,kind,notes").lte("valued_on",asOf)
+          .order("valued_on", {ascending:false}).order("created_at", {ascending:false}).order("id").range(from,to)).catch(() => null) : [],
+        showInvestments ? supabase.rpc("investment_history", { p_end:asOf }) : null,
+        loadFinancialGoals(today,showGoals).catch(()=>null),
+        supabase.rpc("finance_recognized_obligations", { p_today:today }).single<{card_debt:string;card_credit:string;other_debt:string}>(),
+        loadBudget?supabase.rpc("budget_month",{p_month:start,p_as_of:asOf}):null,
       ]);
       if (!active) return;
       if (categoryResult.error || accountResult.error || transactionResult.error || balanceResult.error || !creditResult
-        || !installmentResult || !recurrenceResult || actualResult?.error || upcomingResult.error) {
+        || !installmentResult || !recurrenceResult || actualResult?.error || recentResult?.error || !positionResult || monthlyResult.error || !scopeResult || !valuationResult || historyResult?.error || obligationResult.error || !goalResult || budgetResult?.error) {
         setLoadError("Não foi possível carregar seus dados.");
       } else {
         setLoadError("");
@@ -218,28 +241,57 @@ function FinanceDashboard() {
         setCreditData(creditResult);
         setInstallmentData(installmentResult);
         setRecurring(recurrenceResult);
-        setUpcomingBank(upcomingResult.data);
+        setRecent(recentResult?.data??[]);
+        setPositions(positionResult);
+        setGoalData(goalResult);
+        setBudget(budgetResult?.data??undefined);
+        setObligations(obligationResult.data);
+        setInvestments({ months:monthlyResult.data, scopes:scopeResult, valuations:valuationResult, history:historyResult?.data ?? [] });
       }
       setLoaded(loadKey);
     }
 
     void load();
     return () => { active = false; };
-  }, [user, queryStart, queryEnd, asOf, end, today, horizon, upcomingEnd, loadKey]);
+  }, [user, queryStart, queryEnd, asOf, start, end, today, horizon, loadKey, showInvestments, showGoals, loadBudget, showHome, needsEntries]);
 
   async function saveTransaction(entry: TransactionWrite, newEntry=false) {
+    let savedId: string|undefined;
     const editing = !newEntry && entryDraft?.mode === "edit" ? entryDraft.entry : undefined;
-    const table = entry.kind === "transfer" ? "transfers" : "transactions";
-    const payload: Record<string, string | null> = { ...entry };
-    if (entry.kind === "transfer") delete payload.kind;
-    const { error } = editing
-      ? await supabase.from(table).update(payload).eq("id", editing.id).select("id").single()
-      : await supabase.from(table).insert(payload);
-    if (error) throw error;
+    if (entry.kind === "transfer") {
+      const { error } = entry.goal_allocations ? await supabase.rpc("financial_goal_transfer", {
+        p_id:entry.request_id,p_source:entry.source_account_id,p_destination:entry.destination_account_id,
+        p_amount:entry.amount,p_date:entry.date,p_description:entry.description,p_notes:entry.notes,
+        p_destination_position:entry.destination_position_id,p_allocations:entry.goal_allocations,
+      }) : await supabase.rpc("finance_save_transfer", {
+        p_id: editing?.id ?? entry.request_id, p_edit: Boolean(editing), p_source: entry.source_account_id,
+        p_destination: entry.destination_account_id, p_amount: entry.amount, p_date: entry.date,
+        p_description: entry.description, p_notes: entry.notes, p_planned: entry.planned, p_fee: entry.fee,
+        p_source_position: entry.source_position_id, p_destination_position: entry.destination_position_id,
+        p_expected_version: editing?.transfer_version ?? null, p_realized_return:entry.redemption_return,
+      });
+      if (error) throw error;
+    } else {
+      const { request_id, investment_return, ...payload } = entry;
+      const { error, data } = investment_return ? await supabase.rpc("investment_save_return", {
+        p_id: editing?.id ?? request_id, p_description: payload.description, p_amount: payload.amount, p_date: payload.date,
+        p_due: payload.due_date, p_settled: payload.settled_date, p_status: payload.status, p_account: payload.account_id,
+        p_category: payload.category_id, p_notes: payload.notes, p_edit: Boolean(editing),
+      }) : editing ? await supabase.from("transactions").update(payload).eq("id",editing.id).select("id").single()
+        : newEntry ? await supabase.from("transactions").insert(payload).select("id").single()
+          : await supabase.from("transactions").insert(payload);
+      if (error) throw error;
+      savedId = typeof data==="string"?data:data?.id;
+    }
     const [newYear, newMonth] = entry.date.split("-").map(Number);
     if (!customRange) setPeriod(new Date(newYear, newMonth - 1, 1));
-    if(!newEntry)setRevision((value) => value + 1);
+    if (!newEntry) {
+      setRevision((value) => value + 1);
+      setFeedback("Lançamento salvo.");
+      setActionError("");
+    }
     setTransactionOpen(false);
+    return savedId;
   }
 
   async function saveAccount(values: AccountWrite) {
@@ -248,6 +300,8 @@ function FinanceDashboard() {
       : await supabase.from("accounts").insert(values);
     if (error) throw error;
     setRevision((value) => value + 1);
+    setFeedback("Conta salva.");
+    setActionError("");
     setAccountOpen(false);
   }
 
@@ -274,11 +328,26 @@ function FinanceDashboard() {
   }
 
   async function removeTransaction(transaction: Transaction) {
-    if (!window.confirm(`Excluir “${transaction.description}”?`)) return;
-    const { error } = await supabase.from(transaction.kind === "transfer" ? "transfers" : "transactions")
-      .delete().eq("id", transaction.id).select("id").single();
-    setActionError(error ? "Não foi possível excluir a transação." : "");
-    if (!error) setRevision((value) => value + 1);
+    const transfer = transaction.kind === "transfer";
+    if (!await confirm({ title: transfer ? "Cancelar transferência?" : "Excluir lançamento?", description: transaction.description,
+      destructive: true, label: transfer ? "Cancelar transferência" : "Excluir" })) return;
+    const { error } = transaction.kind === "transfer"
+      ? await supabase.rpc("finance_cancel_transfer", {p_id:transaction.id,p_expected_version:transaction.transfer_version})
+      : await supabase.from("transactions").delete().eq("id", transaction.id).select("id").single();
+    setActionError(error ? financialGoalError(error) : "");
+    if (!error) {
+      setFeedback(transfer ? "Transferência cancelada." : "Lançamento excluído.");
+      setRevision((value) => value + 1);
+    }
+  }
+
+  function manageInvestment(transaction: Transaction) {
+    if (transaction.recurring_occurrence_id) {
+      window.history.pushState(null, "", occurrenceUrl(transaction.recurring_occurrence_id));
+      return;
+    }
+    setEntryDraft({ entry: transaction, mode: "edit" });
+    setTransactionOpen(true);
   }
 
   async function signOut() {
@@ -287,39 +356,126 @@ function FinanceDashboard() {
     else router.replace("/login");
   }
 
-  if (!user) return <main className="grid min-h-screen place-items-center text-muted-foreground">Carregando…</main>;
+  const requestedAccount=tab==="accounts"?searchParams.get("conta"):null;
+  useEffect(()=>{
+    if(!requestedAccount||loaded!==loadKey)return;
+    const frame=requestAnimationFrame(()=>{
+      const target=document.getElementById(`finance-account-${requestedAccount}`);
+      target?.scrollIntoView({block:"center"});target?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[requestedAccount,loaded,loadKey]);
+
+  if (!user) return <main className="mx-auto max-w-6xl p-6"><LoadingSkeleton label={`Carregando ${appName}`} /></main>;
 
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const accountMap = new Map(accounts.map((account) => [account.id, account.name]));
   const cardMap = new Map(creditData?.cards.map((card) => [card.id, card.name]));
-  const incomeSlices = categorySlices(transactions, categoryMap, "income");
-  const expenseSlices = categorySlices(transactions, categoryMap, "expense");
-  const income = incomeSlices.reduce((sum, slice) => sum + slice.exact, 0n);
-  const expenses = expenseSlices.reduce((sum, slice) => sum + slice.exact, 0n);
+  const totalByKind=(kind:Kind)=>transactions.reduce((sum,row)=>sum+(row.kind===kind?cents(row.amount):0n),0n);
+  const income=totalByKind("income"),expenses=totalByKind("expense");
   const balance = income - expenses;
   const actualRows = transactions.filter((item)=>((item.status==="paid"||item.status==="received")&&item.settled_date&&item.settled_date<=asOf)
     || ((item.status==="charged"||item.status==="refunded")&&item.date<=asOf));
   const actualTotal = (kind:Kind)=>actualRows.reduce((sum,item)=>sum+(item.kind===kind?cents(item.amount):0n),0n);
   const actualIncome = actualTotal("income");
   const actualExpenses = actualTotal("expense");
-  const fixedRules = new Set(recurring?.series.filter((item)=>!item.variable&&item.kind==="expense").map((item)=>item.id));
-  const fixedOccurrences = new Set(recurring?.occurrences.filter((item)=>fixedRules.has(item.rule_id)).map((item)=>item.id));
-  const fixedExpenses = transactions.reduce((sum,item)=>sum+(item.kind==="expense"&&fixedOccurrences.has(item.recurring_occurrence_id??"")?cents(item.amount):0n),0n);
   const balanceMap = new Map(balances.map((row) => [row.account_id, row]));
-  const available = accounts.filter((account) => account.include_available);
+  const available = accounts.filter((account) => account.include_available && !account.restricted && account.type !== "meal_voucher");
   const availableTotal = available.reduce((sum, account) => sum + cents(balanceMap.get(account.id)?.accumulated ?? "0"), 0n);
   const forecastTotal = available.reduce((sum, account) => sum + cents(balanceMap.get(account.id)?.forecast ?? "0"), 0n);
   const netWorth = accounts.filter((account) => account.include_net_worth)
     .reduce((sum, account) => sum + cents(balanceMap.get(account.id)?.accumulated ?? "0"), 0n);
   const includedAccountIds = new Set(accounts.filter((account) => account.include_net_worth).map((account) => account.id));
-  const assetsToday = todayBalances.reduce((sum, item) => sum + (includedAccountIds.has(item.account_id) ? cents(item.accumulated) : 0n), 0n);
+  const monthInvestment = investments.months.find((row) => row.month === start);
+  const goalTotals = goalAccountTotals(goalData.availability);
+  const goalIncome = cents(monthInvestment?.income ?? "0");
+  const availabilityMap = new Map(goalData.availability.map((row)=>[row.account_id,row]));
+  const goalEventGroups=groupGoalEvents(goalData.events);
+  const activeGoals=goalData.goals.filter((goal)=>goal.status==="active"&&goal.starts_on<=today);
+  const activeGoalIds=new Set(activeGoals.map((goal)=>goal.id));
+  const goalSchedule=goalFundingSeries(goalData.links.filter((link)=>activeGoalIds.has(link.goal_id)),recurring?.occurrences??[],start);
+  const goalProgress=goalData.goals.map((goal)=>({goal,metrics:goalMetrics(goal,goalEventGroups.get(goal.id)??[],start,goalIncome,today)}));
+  const shownGoals=goalProgress.filter(({goal})=>activeGoalIds.has(goal.id)).sort((a,b)=>a.goal.priority-b.goal.priority).slice(0,3);
+  const projectedGoalResources=goalData.availability.reduce((sum,row)=>{
+    const available=cents(balanceMap.get(row.account_id)?.forecast??"0")-cents(row.reserved);
+    return sum+(row.eligible&&available>0n?available:0n);
+  },0n);
+  const totalGoalPlan=goalProgress.reduce((sum,row)=>{
+    const plannedFunding=goalSchedule.planned.get(row.goal.id)??0n;
+    return sum+(row.metrics.planned>plannedFunding?row.metrics.planned:plannedFunding);
+  },0n);
+  const overallInvestmentPlan=monthInvestment?.goal_mode?investmentMetrics(monthInvestment).planned:null;
+  const goalPlanAlert=totalGoalPlan>projectedGoalResources || (overallInvestmentPlan!==null && totalGoalPlan>overallInvestmentPlan) || goalSchedule.overbooked>0;
+  const bankGoalAccounts=new Set(goalData.availability.filter((row)=>row.available_for_consumption
+    && accounts.find((account)=>account.id===row.account_id)?.type!=="investment").map((row)=>row.account_id));
+  const wallets=new Set(accounts.filter((account)=>account.type==="investment").map((account)=>account.id));
+  const reservesForBudget=budgetReserves(start,goalData.events,goalProgress,bankGoalAccounts,wallets,goalSchedule.planned);
+  const budgetSummary=budget?budgetMetrics(budget,categories):undefined;
+  const plannedInvestments=investmentMetrics(monthInvestment).planned;
+  const knownInvestments=cents(monthInvestment?.contributions??"0")+cents(monthInvestment?.planned_contributions??"0");
+  const budgetPlan=budgetPlanning(budgetSummary?.income??0n,budgetSummary?.general?.cap??0n,plannedInvestments,knownInvestments,reservesForBudget);
+  function showBudgetTransactions(categoryId:string|null) {
+    const category=categoryId?categoryMap.get(categoryId):undefined;
+    setFrom("");setTo("");setFilter("expense");setStatusFilter("all");setAccountFilter("all");setCardFilter("all");setTimingFilter("all");setDrillCutOff("");setQuery("");
+    setCategoryFilter(category?.parent_id??category?.id??"all");
+    setSubCategoryFilter(category?.parent_id?category.id:"all");
+    window.history.pushState(null,"",budgetTransactionUrl(start,category));
+  }
+  function reportEntries(range:DateRange,filters:ReportFilters,categoryId?:string,cutoff=today){
+    const filtered=categoryId??filters.category;
+    const category=categoryMap.get(filtered);
+    const categoryScope=filtered==="uncategorized"?"none":category?.parent_id??category?.id??"all";
+    setFrom(range.start);setTo(range.end);setFilter(filters.kind);setAccountFilter(filters.account);setStatusFilter(filters.status);
+    setCardFilter(filters.card);setTimingFilter(filters.timing);setDrillCutOff(cutoff);setQuery("");
+    setCategoryFilter(categoryScope);setSubCategoryFilter(category?.parent_id?category.id:"all");
+    const url=new URL(reportTransactionsUrl(range,{...filters,category:categoryScope},category),location.origin);
+    url.searchParams.set("corte",cutoff);
+    window.history.pushState(null,"",url.pathname+url.search);
+  }
+  function navigateSection(destination:Tab,id?:string){
+    const key=destination==="reports"?"relatorio":destination==="cards"?"cartao":destination==="accounts"?"conta":"item";
+    if(id)window.history.pushState(null,"",`/?aba=${destination}&${key}=${encodeURIComponent(id)}`);
+    else setTab(destination);
+  }
+  function checkBudget(entry?:BudgetEntry) {
+    const request=++budgetCheck.current;
+    setBudgetNotice("");
+    if(!entry)return;
+    void supabase.rpc("budget_entry_alerts",{p_id:entry.id,p_source:entry.source,p_as_of:today})
+      .then(({data,error})=>{if(!error&&request===budgetCheck.current)setBudgetNotice(budgetAlertText((data??[]) as BudgetAlert[]))});
+  }
+  const goalNames=new Map(goalData.goals.map((goal)=>[goal.id,goal.name]));
+  const goalLinks=new Map<string,Set<string>>();
+  for(const event of goalData.events){
+    const expense=event.expense_id??event.purchase_id;
+    const key=expense?`expense:${expense}`:event.transfer_id&&cents(event.delta)>0n?`transfer:${event.transfer_id}`:null;
+    if(!key)continue;
+    const names=goalLinks.get(key)??new Set<string>();
+    const name=goalNames.get(event.goal_id);
+    if(name)names.add(name);
+    goalLinks.set(key,names);
+  }
+  function contributeToGoal(goal:Goal) {
+    const active=accounts.filter((account)=>!account.archived_at);
+    const wallet=active.find((account)=>account.id===goal.account_id&&account.type==="investment")??active.find((account)=>account.type==="investment");
+    setGlobalPreset({kind:"transfer",sourceId:active.find((account)=>!["investment","meal_voucher"].includes(account.type))?.id,
+      destinationId:wallet?.id,goalEntry:{goalId:goal.id,goals:activeGoals.map(({id,name})=>({id,name}))}});
+  }
+  const assetsToday = todayBalances.reduce((sum, item) => sum + (includedAccountIds.has(item.account_id) ? cents(item.accumulated) : 0n), cents(obligations.card_credit));
   const parts = installmentData?.parts ?? [];
+  const plansInReport=new Map<string,{id:string;cardId:string|null;amount:bigint}>();
+  if(tab==="reports")for(const part of parts){
+    const amount=cents(part.remaining);
+    if(amount<=0n)continue;
+    const plan=plansInReport.get(part.plan_id);
+    plansInReport.set(part.plan_id,{id:part.plan_id,cardId:part.card_id,amount:(plan?.amount??0n)+amount});
+  }
+  const activeReportPlans=[...plansInReport.values()];
   const bankInstallmentDebt = parts.reduce((sum, item) => sum + (item.card_id ? 0n : cents(item.remaining)), 0n);
-  const cardDebt = creditData?.limits.reduce((sum, item) => sum + cents(item.used), 0n) ?? 0n;
+  const netAssetsToday = assetsToday - bankInstallmentDebt - cents(obligations.card_debt) - cents(obligations.other_debt);
   const cardInstallmentForecast = parts.reduce((sum, item) => sum + (item.card_id && item.due_on <= end ? cents(item.remaining) : 0n), 0n);
   const recurringCardForecast = recurring?.occurrences.reduce((sum,item)=>sum+
     (item.card_id&&item.invoice_due&&item.invoice_due<=end&&item.state==="scheduled"?cents(item.amount):0n),0n)??0n;
-  const monthlyInstallments = parts.reduce((sum, item) => sum + (item.due_on.slice(0, 7) === today.slice(0, 7) ? cents(item.remaining) : 0n), 0n);
   const visible = transactions.filter((transaction) => {
     const category = categoryMap.get(transaction.category_id ?? "");
     const searchable = [
@@ -327,100 +483,74 @@ function FinanceDashboard() {
       accountMap.get(transaction.account_id ?? ""), accountMap.get(transaction.destination_account_id ?? ""), cardMap.get(transaction.card_id ?? ""),
     ].join(" ");
     const overdue = (transaction.status==="pending"||transaction.status==="forecast") && (transaction.entry_source==="card_forecast"?transaction.date:transaction.due_date??transaction.date)<today;
-    return (filter === "all" || transaction.kind === filter || transaction.entry_source === filter ||
+    const cutoff=drillCutOff||today;
+    const realized=(transaction.status==="paid"||transaction.status==="received"||transaction.status==="transferred")
+      ? Boolean(transaction.settled_date&&transaction.settled_date<=cutoff)
+      : (transaction.status==="charged"||transaction.status==="refunded")&&transaction.date<=cutoff;
+    return (filter === "all" || transaction.kind === filter || transaction.entry_source === filter || transaction.investment_nature === filter ||
       (filter === "installment" && Boolean(transaction.installment_plan_id)) ||
       (filter==="recurring"&&Boolean(transaction.recurring_occurrence_id)))
       && (statusFilter === "all" || transaction.status === statusFilter || (statusFilter==="overdue"&&overdue))
-      && (categoryFilter === "all" || category?.id === categoryFilter || category?.parent_id === categoryFilter)
+      && (categoryFilter === "all" || categoryFilter==="none"&&!transaction.category_id || category?.id === categoryFilter || category?.parent_id === categoryFilter)
       && (subCategoryFilter === "all" || transaction.category_id === subCategoryFilter)
-      && (accountFilter === "all" || transaction.account_id === accountFilter || transaction.destination_account_id === accountFilter)
+      && (accountFilter === "all" || accountFilter==="none"&&!transaction.account_id || transaction.account_id === accountFilter || transaction.destination_account_id === accountFilter)
+      && (cardFilter==="all"||cardFilter===transaction.card_id)
+      && (timingFilter==="all"||timingFilter==="actual"&&realized||timingFilter==="forecast"&&!realized)
       && searchable.toLocaleLowerCase("pt-BR").includes(query.trim().toLocaleLowerCase("pt-BR"));
   }).sort((a,b)=>{
     if(sort==="oldest")return a.date.localeCompare(b.date);
     if(sort==="highest"){const difference=cents(b.amount)-cents(a.amount);return difference>0n?1:difference<0n?-1:0;}
     return b.date.localeCompare(a.date);
   });
-  const coreVisible = visible.filter((transaction) => transaction.entry_source === "core");
+  const coreVisible = visible.filter((transaction) => transaction.entry_source === "core" || ["investment_fee","redemption_return"].includes(transaction.entry_source));
   const groupedRows = new Map<string, Transaction[]>();
   for (const row of coreVisible) {
-    const key = row.installment_plan_id ?? row.id;
+    const key = row.installment_plan_id ?? `${row.entry_source}:${row.id}`;
     const group = groupedRows.get(key);
     if (group) group.push(row);
     else groupedRows.set(key, [row]);
   }
-  const displayRows = tab === "overview" ? transactions.slice(0, 5).map((row) => [row]) : [...groupedRows.values()];
+  const displayRows = [...groupedRows.values()];
   const periodInvoiceIds = new Set(visible.map((transaction) => transaction.invoice_id));
-  const unconstrained = [filter, statusFilter, categoryFilter, subCategoryFilter, accountFilter].every((value) => value === "all") && !query.trim();
+  const unconstrained = [filter, statusFilter, categoryFilter, subCategoryFilter, accountFilter, cardFilter, timingFilter].every((value) => value === "all") && !query.trim();
   const invoiceActivity = new Map(creditData?.activity.map((item)=>[item.invoice_id,item]));
   const invoicesInPeriod = creditData?.invoices.filter((invoice) => (
     periodInvoiceIds.has(invoice.id) || (unconstrained && invoice.cycle_month >= queryStart.slice(0, 7) + "-01" &&
       invoice.cycle_month <= queryEnd && Boolean(invoiceActivity.get(invoice.id)?.item_count))
   )) ?? [];
-  const openCredit = creditData?.invoices.reduce((sum, invoice) => sum + cents(invoice.remaining), 0n) ?? 0n;
-  const creditForecast = creditData?.activity.reduce((sum,item)=>sum+cents(item.projected),0n)??0n;
-  const upcoming = [
-    ...upcomingBank.map((item)=>({id:item.id,description:item.description,date:item.due_date,amount:cents(item.amount),incoming:item.kind==="income"})),
-    ...(creditData?.invoices??[]).filter((item)=>item.due_on>=today&&item.due_on<=upcomingEnd)
-      .map((item)=>({id:item.id,description:`Fatura · ${cardMap.get(item.card_id)??"Cartão"}`,date:item.due_on,
-        amount:cents(item.remaining)+cents(invoiceActivity.get(item.id)?.projected??"0"),incoming:false})),
-  ].filter((item)=>item.amount>0n).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);
   const metrics = [
-    { label: customRange ? "Resultado do período" : "Saldo do mês", actual: actualIncome-actualExpenses, total: balance, icon: Wallet, color: "bg-primary/15 text-lavender" },
-    { label: "Receitas", actual: actualIncome, total: income, icon: ArrowUpRight, color: "bg-income/10 text-income" },
-    { label: "Despesas", actual: actualExpenses, total: expenses, icon: ArrowDownLeft, color: "bg-expense/10 text-expense" },
+    { label: customRange ? "Resultado do período" : "Resultado mensal", actual: actualIncome-actualExpenses, total: balance, icon: Wallet, tone: "balance" as const },
+    { label: "Receitas", actual: actualIncome, total: income, icon: ArrowUpRight, tone: "income" as const },
+    { label: "Despesas", actual: actualExpenses, total: expenses, icon: ArrowDownLeft, tone: "expense" as const },
   ];
   const defaultDate = iso(year, month, now.getFullYear() === year && now.getMonth() === month ? now.getDate() : 1);
   const monthLabel = `${MESES[month]} ${year}`;
 
   return (
-    <div className="min-h-screen bg-background text-foreground lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
-      <aside className="border-b border-border bg-card/60 px-4 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r lg:px-5 lg:py-7">
-        <div className="mb-4 flex items-center gap-3 lg:mb-10">
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-white"><Wallet className="size-5" /></span>
-          <span className="font-semibold tracking-tight">Minhas Finanças</span>
-        </div>
-        <nav className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-1 lg:gap-2" aria-label="Menu principal">
-          <p className="hidden px-3 pb-1 text-xs text-muted-foreground lg:block">Finanças</p>
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <Fragment key={id}>
-            {id==="categories"&&<p className="mt-4 hidden px-3 pb-1 text-xs text-muted-foreground lg:block">Gerenciamento</p>}
-            <Button
-              variant="ghost"
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => setTab(id)}
-              className={`h-auto flex-col gap-1 px-1 py-2 text-xs sm:text-sm lg:h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 ${tab === id ? "bg-primary/15 text-lavender hover:bg-primary/20 hover:text-lavender" : "text-muted-foreground"}`}
-            >
-              <Icon />{label}
-            </Button>
-            </Fragment>
-          ))}
-        </nav>
-        <div className="mt-auto hidden items-center gap-2 border-t border-border pt-4 lg:flex">
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={user.email}>{user.email}</span>
-          <Button variant="ghost" size="icon" aria-label="Sair" onClick={signOut}><LogOut /></Button>
-        </div>
-      </aside>
-
-      <main className="min-w-0 px-4 py-6 sm:px-8 lg:px-10 lg:py-9">
-        <div className="mx-auto max-w-6xl space-y-6">
-          <header className="flex flex-wrap items-end justify-between gap-4">
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{tabs.find((item) => item.id === tab)?.label}</h1>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="ghost" size="icon" aria-label="Sair" onClick={signOut} className="lg:hidden"><LogOut /></Button>
+    <div className="app-shell min-h-screen bg-background text-foreground" data-collapsed={collapsed}>
+      <ApplicationSidebar items={tabs} current={tab} onNavigate={setTab} collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} />
+      <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <div className="mx-auto max-w-screen-2xl space-y-6">
+          <PageHeader title={tabs.find((item) => item.id === tab)?.label ?? "Visão geral"}>
+              <AppearanceMenu email={user.email} onSignOut={signOut} />
               <Dialog open={Boolean(globalPreset)} onOpenChange={(open)=>setGlobalPreset(open?{}:undefined)}>
-                <DialogTrigger asChild><Button className="h-10 rounded-xl" disabled={loaded!==loadKey||Boolean(loadError)}><Plus /> Novo lançamento</Button></DialogTrigger>
+                <DialogTrigger asChild><Button disabled={loaded!==loadKey||Boolean(loadError)}><Plus /> Novo lançamento</Button></DialogTrigger>
                 {globalPreset&&<GlobalEntryDialog preset={globalPreset} cards={creditData?.cards??[]} invoices={creditData?.invoices??[]}
-                  accounts={accounts} categories={categories} today={today} defaultDate={defaultDate}
+                  accounts={accounts} positions={positions} categories={categories} balances={todayBalances} today={today} defaultDate={defaultDate}
                   onClose={()=>setGlobalPreset(undefined)} saveBank={(entry)=>saveTransaction(entry,true)}
-                  onSaved={(mode,id)=>{
+                  onSaved={(mode,id,budgetEntry)=>{
                     setGlobalPreset(undefined);setFeedback("Lançamento salvo.");setRevision((value)=>value+1);
+                    checkBudget(budgetEntry);
                     if(mode==="installment"&&id)window.history.pushState(null,"",planUrl(id));
                     if(mode==="recurring")setTransactionView("recurring");
                   }}/>}
               </Dialog>
               <Dialog open={transactionOpen} onOpenChange={setTransactionOpen}>
-                {transactionOpen && <NewTransactionDialog categories={categories} accounts={accounts} defaultDate={defaultDate}
-                  entry={entryDraft?.entry} mode={entryDraft?.mode ?? "new"} onClose={() => setTransactionOpen(false)} onSave={saveTransaction} />}
+                {transactionOpen && <NewTransactionDialog categories={categories} accounts={accounts} positions={positions} defaultDate={defaultDate}
+                  entry={entryDraft?.entry} mode={entryDraft?.mode ?? "new"} onClose={() => setTransactionOpen(false)} onSave={async(entry)=>{await saveTransaction(entry)}} />}
+              </Dialog>
+              <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
+                {accountOpen && <NewAccountDialog account={accountDraft} wallet={showInvestments} today={today} onClose={() => setAccountOpen(false)} onSave={saveAccount} />}
               </Dialog>
               <Dialog open={Boolean(installmentAction)} onOpenChange={(open) => { if (!open) setInstallmentAction(undefined); }}>
                 {installmentAction && (
@@ -448,66 +578,47 @@ function FinanceDashboard() {
                 {recurrenceAction&&<RecurrenceDialog action={recurrenceAction} accounts={accounts} categories={categories} today={today}
                   onClose={()=>setRecurrenceAction(undefined)} onSaved={()=>{setRecurrenceAction(undefined);setFeedback("Recorrência atualizada.");setRevision((value)=>value+1);}}/>}
               </Dialog>
-            </div>
-          </header>
+          </PageHeader>
 
           {tab==="transactions"&&<nav aria-label="Visões de transações" className="flex flex-wrap gap-1">
             {[["all","Todas"],["recurring","Recorrentes"],["installments","Parceladas"]].map(([value,label])=>
-              <Button key={value} size="sm" variant={(value==="all"?allTransactions:transactionView===value)?"secondary":"ghost"}
+              <Button key={value} variant="ghost" className="aria-pressed:bg-primary-subtle aria-pressed:text-primary-ink"
                 aria-pressed={value==="all"?allTransactions:transactionView===value} onClick={()=>setTransactionView(value)}>{label}</Button>)}
           </nav>}
-          {tab !== "categories" && tab !== "cards" && !(tab==="transactions"&&transactionView==="installments") && <div className="inline-flex items-center gap-1 rounded-xl border border-border bg-card p-1">
-            <Button variant="ghost" size="icon" aria-label="Mês anterior" onClick={() => setPeriod(new Date(year, month - 1, 1))}><ChevronLeft /></Button>
-            <span className="min-w-32 text-center text-sm font-medium" aria-live="polite">{monthLabel}</span>
-            <Button variant="ghost" size="icon" aria-label="Próximo mês" onClick={() => setPeriod(new Date(year, month + 1, 1))}><ChevronRight /></Button>
-          </div>}
+          {showHome && <p className="text-sm text-muted-foreground">Acompanhe o fluxo do mês, os saldos e os próximos vencimentos.</p>}
+          {tab !== "categories" && tab !== "cards" && !(tab==="transactions"&&transactionView==="installments") && !(allTransactions&&customRange) && <MonthSelector label={monthLabel} value={start.slice(0,7)}
+            onChange={showHome||tab==="reports"?(value)=>{const [y,m]=value.split("-").map(Number);setPeriod(new Date(y,m-1,1))}:undefined}
+            onPrevious={() => setPeriod(new Date(year, month - 1, 1))} onNext={() => setPeriod(new Date(year, month + 1, 1))} />}
 
-          {allTransactions && (
-            <Card className="grid gap-3 border-border p-4 sm:grid-cols-2 xl:grid-cols-4">
-              <FinanceSelect id="filter-kind" label="Tipo" value={filter} onChange={setFilter}
-                options={[{ value: "all", label: "Todos" }, { value: "income", label: "Receitas" }, { value: "expense", label: "Despesas" },
-                  { value: "transfer", label: "Transferências" }, { value: "card_purchase", label: "Compras no cartão" },
-                  { value: "card_refund", label: "Estornos no cartão" }, { value: "card_payment", label: "Pagamentos de fatura" },
-                  { value: "installment", label: "Parcelamentos" },{value:"recurring",label:"Recorrentes"},{value:"card_forecast",label:"Cobranças previstas"}]} />
-              <FinanceSelect id="filter-status" label="Status" value={statusFilter} onChange={setStatusFilter}
-                options={[{ value: "all", label: "Todos" },{value:"overdue",label:"Atrasados"}, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]} />
-              <FinanceSelect id="filter-account" label="Conta" value={accountFilter} onChange={setAccountFilter}
-                options={[{ value: "all", label: "Todas" }, ...accounts.map((item) => ({ value: item.id, label: item.name }))]} />
-              <FinanceSelect id="filter-category" label="Categoria" value={categoryFilter} onChange={(value) => { setCategoryFilter(value); setSubCategoryFilter("all"); }}
-                options={[{ value: "all", label: "Todas" }, ...categories.filter((item) => !item.parent_id).map((item) => ({ value: item.id, label: item.name }))]} />
-              <FinanceSelect id="filter-subcategory" label="Subcategoria" value={subCategoryFilter} onChange={setSubCategoryFilter}
-                options={[{ value: "all", label: "Todas" }, ...categories.filter((item) => item.parent_id && (categoryFilter === "all" || item.parent_id === categoryFilter)).map((item) => ({ value: item.id, label: item.name }))]} />
-              <div className="space-y-2">
-                <Label htmlFor="filter-from">De (competência)</Label>
-                <Input id="filter-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="filter-to">Até (competência)</Label>
-                <Input id="filter-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-              </div>
-              <Button variant="outline" className="self-end" onClick={() => {
-                setFrom(""); setTo(""); setFilter("all"); setStatusFilter("all"); setCategoryFilter("all");
-                setSubCategoryFilter("all"); setAccountFilter("all"); setQuery("");
-              }}>Limpar filtros</Button>
-              {(!validRange || Boolean(from) !== Boolean(to)) && (
-                <p role="status" className="text-sm text-muted-foreground sm:col-span-2 xl:col-span-4">Informe as duas datas em ordem para consultar um período personalizado.</p>
-              )}
-            </Card>
-          )}
+          {allTransactions&&<TransactionFilters query={query} onQuery={setQuery} kind={filter} onKind={setFilter}
+            accounts={accounts} cards={creditData?.cards??[]} categories={categories}
+            value={{status:statusFilter,card:cardFilter,timing:timingFilter,account:accountFilter,category:categoryFilter,
+              subcategory:subCategoryFilter,from,to}}
+            onApply={(values)=>{
+              setStatusFilter(values.status);setCardFilter(values.card);setAccountFilter(values.account);
+              setCategoryFilter(values.category);setSubCategoryFilter(values.subcategory);setFrom(values.from);setTo(values.to);
+              if(values.timing!==timingFilter)setDrillCutOff("");
+              setTimingFilter(values.timing);
+            }}
+            onClear={()=>{
+              setFilter("all");setQuery("");setFrom("");setTo("");setStatusFilter("all");setCategoryFilter("all");
+              setSubCategoryFilter("all");setAccountFilter("all");setCardFilter("all");setTimingFilter("all");setDrillCutOff("");
+            }} />}
 
-          {actionError && <p role="alert" className="text-sm text-expense">{actionError}</p>}
-          {feedback&&!actionError&&<p role="status" className="text-sm text-income">{feedback}</p>}
+          {budgetNotice && <Notice>{budgetNotice}</Notice>}
+          {actionError && <Notice tone="error">{actionError}</Notice>}
+          {feedback&&!actionError&&<Notice tone="success">{feedback}</Notice>}
           {loaded !== loadKey && !(tab === "cards" && creditData) &&
             !(tab==="transactions"&&transactionView==="installments"&&installmentData) &&
             !(tab==="transactions"&&transactionView==="recurring"&&recurring) ? (
-            <p role="status" className="text-sm text-muted-foreground">Carregando {monthLabel.toLowerCase()}…</p>
+            <LoadingSkeleton label={`Carregando ${monthLabel.toLowerCase()}`} />
           ) : loadError ? (
             <Card className="flex flex-wrap items-center gap-3 border-border p-5">
-              <p role="alert" className="text-expense">{loadError}</p>
+              <Notice tone="error">{loadError}</Notice>
               <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Tentar novamente</Button>
             </Card>
           ) : tab === "cards" && creditData ? (
-            <CreditWorkspace {...creditData} accounts={accounts} categories={categories} today={today} revision={revision}
+            <CreditWorkspace key={searchParams.get("cartao")??"cards"} initialSelected={searchParams.get("cartao")??undefined} {...creditData} accounts={accounts} categories={categories} today={today} revision={revision}
               onAction={setCreditAction} onArchive={archiveCreditCard} onNewEntry={(card)=>setGlobalPreset({cardId:card.id})}
               renderInstallments={(card)=>installmentData&&<InstallmentWorkspace key={card.id} embedded
                 plans={installmentData.plans.filter((item)=>item.card_id===card.id)} parts={installmentData.parts.filter((item)=>item.card_id===card.id)}
@@ -527,29 +638,64 @@ function FinanceDashboard() {
               onAction={(action)=>action.type==="create"?setGlobalPreset({mode:"installment"}):setInstallmentAction(action)} onCreditAction={setCreditAction} />
           ) : tab === "categories" ? (
             <CategoryManager categories={categories} save={saveCategory} archive={(category) => archive("categories", category)} />
+          ) : showHome ? (
+            <FinanceOverview month={start} today={today} asOf={asOf} revision={revision} accounts={accounts} categories={categories}
+              balances={todayBalances} cards={creditData?.cards??[]} limits={creditData?.limits??[]} invoices={creditData?.invoices??[]} recent={recent}
+              budget={budget} available={availableTotal} net={netAssetsToday} monthInvestment={monthInvestment}
+              goals={shownGoals.map(({goal,metrics})=>({id:goal.id,name:goal.name,reserved:metrics.reserved,target:metrics.target}))}
+              reserved={goalTotals.reserved} availableAfterGoals={goalTotals.availableCash} goalAlerts={goalTotals.shortfalls>0||goalPlanAlert}
+              go={navigateSection} onEntries={(range,category)=>reportEntries(range,{...defaultReportFilters,kind:category?"expense":"all"},category,asOf)} />
+          ) : tab==="reports" ? (
+            <ReportsWorkspace selected={searchParams.get("relatorio")??""} onTab={(key)=>navigateSection("reports",key)}
+              month={start} today={today} revision={revision} accounts={accounts} categories={categories}
+              cards={creditData?.cards??[]} limits={creditData?.limits??[]} invoices={creditData?.invoices??[]}
+              goals={goalData.goals} events={goalData.events}
+              obligations={bankInstallmentDebt+cents(obligations.card_debt)+cents(obligations.other_debt)}
+              activePlans={activeReportPlans} onEntries={reportEntries} onInvestments={()=>setTab("investments")} onCards={()=>setTab("cards")} />
+          ) : tab==="budgets"&&budget ? (
+            <BudgetsWorkspace data={budget} categories={categories} month={start} planning={budgetPlan} onTransactions={showBudgetTransactions}
+              onSaved={(message)=>{setActionError("");setFeedback(message);setRevision((value)=>value+1)}} />
+          ) : showGoals ? (
+            <FinancialGoalsWorkspace {...goalData} accounts={accounts} series={recurring?.series??[]} scheduled={goalSchedule.planned}
+              month={start} today={today} income={goalIncome} investmentPlan={overallInvestmentPlan}
+              projectedResources={projectedGoalResources} overbooked={goalSchedule.overbooked} onNewContribution={contributeToGoal}
+              onSaved={()=>{setActionError("");setFeedback("Meta atualizada.");setRevision((value)=>value+1);}} />
+          ) : showInvestments ? (
+            <InvestmentWorkspace {...investments} goalAvailability={goalData.availability} accounts={accounts} balances={balances} transactions={transactions} positions={positions}
+              categories={categories} month={start} today={today} onEntry={setGlobalPreset}
+              onAccount={(account) => { setAccountDraft(account); setAccountOpen(true); }}
+              onArchive={(account) => archive("accounts", account)} onTransaction={manageInvestment} onCancel={removeTransaction}
+              onSaved={() => { setRevision((value) => value + 1); setFeedback("Investimentos atualizados."); }} />
           ) : tab === "accounts" ? (
             <>
             <Card className="grid gap-4 border-border p-5 sm:grid-cols-3">
-              <div><p className="text-sm text-muted-foreground">Saldo disponível acumulado</p><strong>{formatCents(availableTotal)}</strong></div>
-              <div><p className="text-sm text-muted-foreground">Saldo disponível previsto</p><strong>{formatCents(forecastTotal)}</strong></div>
-              <div><p className="text-sm text-muted-foreground">Patrimônio total</p><strong>{formatCents(netWorth)}</strong></div>
-              <div><p className="text-sm text-muted-foreground">Patrimônio líquido estimado hoje</p><strong>{formatCents(assetsToday - bankInstallmentDebt - cardDebt)}</strong></div>
+              <div><p className="text-sm text-muted-foreground">Saldo disponível acumulado</p><FinancialValue value={availableTotal} /></div>
+              <div><p className="text-sm text-muted-foreground">Saldo disponível previsto</p><FinancialValue value={forecastTotal} /></div>
+              <div><p className="text-sm text-muted-foreground">Patrimônio total</p><FinancialValue value={netWorth} /></div>
+              <div><p className="text-sm text-muted-foreground">Patrimônio líquido estimado hoje</p><FinancialValue value={netAssetsToday} /></div>
               <div><p className="text-sm text-muted-foreground">Previsto após parcelas e cobranças previstas no cartão</p>
-                <strong>{formatCents(forecastTotal - cardInstallmentForecast - recurringCardForecast)}</strong></div>
+                <FinancialValue value={forecastTotal - cardInstallmentForecast - recurringCardForecast} /></div>
             </Card>
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Contas cadastradas">
               {accounts.map((account) => {
                 const values = balanceMap.get(account.id);
+                const reserve = availabilityMap.get(account.id);
                 return (
-                  <Card key={account.id} className="rounded-2xl border-border p-5">
-                    <h2 className="flex items-center gap-3 font-semibold"><Wallet className="size-5 text-lavender" />{account.name}</h2>
+                  <Card key={account.id} id={`finance-account-${account.id}`} tabIndex={-1} className="rounded-card border-border p-5 focus:border-primary">
+                    <h2 className="flex items-center gap-3 font-semibold"><Wallet className="size-5 text-primary-ink" />{account.name}</h2>
                     <p className="mt-1 text-sm text-muted-foreground">{accountTypes[account.type]}{account.archived_at ? " · Arquivada" : ""}</p>
                     <dl className="mt-5 space-y-3 text-sm">
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo inicial</dt><dd>{formatCents(cents(account.initial_balance))}</dd></div>
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Movimentação efetiva do mês</dt><dd>{formatCents(cents(values?.period_movement ?? "0"))}</dd></div>
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo bancário acumulado</dt><dd>{formatCents(cents(values?.accumulated ?? "0"))}</dd></div>
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo previsto</dt><dd>{formatCents(cents(values?.forecast ?? "0"))}</dd></div>
+                      {reserve&&(reserve.eligible||cents(reserve.reserved)>0n)&&<>
+                        <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo efetivo hoje</dt><dd>{formatCents(cents(reserve.balance))}</dd></div>
+                        <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Reservado em metas</dt><dd>{formatCents(cents(reserve.reserved))}</dd></div>
+                        {reserve.eligible&&<div className="flex justify-between gap-2"><dt className="text-muted-foreground">Livre para alocar</dt><dd>{formatCents(cents(reserve.available))}</dd></div>}
+                      </>}
                     </dl>
+                    {reserve&&cents(reserve.shortfall)>0n&&<p className="mt-2 text-sm text-expense">Reserva acima do saldo em {formatCents(cents(reserve.shortfall))}.</p>}
                     <div className="mt-4 flex flex-wrap gap-1">
                       <Button variant="ghost" size="sm" onClick={() => { setAccountDraft(account); setAccountOpen(true); }}>Editar</Button>
                       <Button variant="ghost" size="sm" onClick={() => archive("accounts", account)}>{account.archived_at ? "Restaurar" : "Arquivar"}</Button>
@@ -557,94 +703,46 @@ function FinanceDashboard() {
                   </Card>
                 );
               })}
-              <Dialog open={accountOpen} onOpenChange={setAccountOpen}>
-                <DialogTrigger asChild><Button variant="outline" onClick={() => setAccountDraft(undefined)} className="min-h-32 rounded-2xl border-dashed bg-card/60 text-lavender"><Plus /> Nova conta</Button></DialogTrigger>
-                {accountOpen && <NewAccountDialog account={accountDraft} onClose={() => setAccountOpen(false)} onSave={saveAccount} />}
-              </Dialog>
+              <Button variant="outline" onClick={() => { setAccountDraft(undefined); setAccountOpen(true); }} className="min-h-32 rounded-card border-dashed bg-card/60 text-primary-ink"><Plus /> Nova conta</Button>
             </section>
             </>
           ) : (
             <>
-              <section className={`grid gap-4 sm:grid-cols-2 ${tab === "overview" ? "xl:grid-cols-4" : "lg:grid-cols-3"}`} aria-label="Resumo do mês">
-                {metrics.map(({ label, actual, total, icon: Icon, color }) => (
-                  <Card key={label} className="rounded-2xl border-border p-5">
-                    <div className="flex items-center gap-3">
-                      <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="size-5" /></span>
-                      <span className="text-sm font-medium text-muted-foreground">{label}</span>
-                    </div>
-                    <p className="mt-4 break-words text-2xl font-semibold tracking-tight tabular-nums">{formatCents(actual)}</p>
-                    <p className="text-sm text-muted-foreground">Realizado · Previsto final {formatCents(total)}</p>
-                    {label!=="Saldo do mês"&&label!=="Resultado do período"&&<p className="text-xs text-muted-foreground">A efetivar {formatCents(total-actual)}</p>}
-                  </Card>
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Resumo do mês">
+                {metrics.map(({ label, actual, total, icon, tone }) => (
+                  <FinancialSummaryCard key={label} label={label} value={actual} icon={icon} tone={tone}>
+                    <p>Realizado · Previsto final <span className="tabular-nums">{formatCents(total)}</span></p>
+                    {tone !== "balance" && <p>A efetivar <span className="tabular-nums">{formatCents(total - actual)}</span></p>}
+                  </FinancialSummaryCard>
                 ))}
-                {tab === "overview" && (
-                  <Card className="rounded-2xl border-border p-5">
-                    <div className="flex items-center gap-3">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-lavender"><CardIcon className="size-5" /></span>
-                      <Button variant="ghost" className="h-auto p-0 text-muted-foreground" onClick={() => setTab("cards")}>Faturas a pagar <ArrowRight /></Button>
-                    </div>
-                    <p className="mt-4 break-words text-2xl font-semibold tracking-tight tabular-nums">{formatCents(openCredit)}</p>
-                    <p className="text-sm text-muted-foreground">Cobranças previstas {formatCents(creditForecast)}</p>
-                  </Card>
-                )}
               </section>
 
-              {tab === "overview" && (
-                <>
-                <Card className="space-y-3 rounded-2xl border-border p-4">
-                  <h2 className="font-semibold">Próximos compromissos</h2>
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                    <span>Despesas recorrentes fixas no período <strong className="text-foreground">{formatCents(fixedExpenses)}</strong></span>
-                    <span>Parcelas deste mês <strong className="text-foreground">{formatCents(monthlyInstallments)}</strong></span>
-                    <Button variant="ghost" className="text-lavender" onClick={() => setTransactionView("installments")}>Ver parcelamentos <ArrowRight /></Button>
-                  </div>
-                  {upcoming.length? <ul className="divide-y divide-border text-sm">{upcoming.map((item)=><li key={item.id} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span>{shortDate(item.date)} · {item.description}</span><strong className={item.incoming?"text-income":"text-expense"}>{formatCents(item.amount)}</strong>
-                  </li>)}</ul>:<p className="text-sm text-muted-foreground">Sem vencimentos nos próximos 30 dias.</p>}
-                </Card>
-                <section className="grid gap-4 lg:grid-cols-2">
-                  <CategoryChart title="Despesas por categoria" total={expenses} slices={expenseSlices} />
-                  <CategoryChart title="Receitas por categoria" total={income} slices={incomeSlices} />
-                </section>
-                </>
-              )}
-
-              <Card className="overflow-hidden rounded-2xl border-border">
+              <Card className="overflow-hidden rounded-card border-border">
                 <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-                  <h2 className="font-semibold">{tab === "overview" ? "Últimas transações" : customRange ? "Movimentações do período" : "Movimentações do mês"}</h2>
-                  {tab === "overview" ? (
-                    <Button variant="ghost" className="text-lavender" onClick={() => setTab("transactions")}>Ver todas <ArrowRight /></Button>
-                  ) : (
-                    <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                      <div className="relative min-w-36 flex-1">
-                        <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" />
-                        <Input aria-label="Buscar transações" placeholder="Buscar transações" value={query} onChange={(event) => setQuery(event.target.value)} className="bg-background pl-9" />
-                      </div>
-                      <FinanceSelect id="entry-sort" label="Ordenar por" value={sort} onChange={setSort}
-                        options={[{value:"newest",label:"Mais recentes"},{value:"oldest",label:"Mais antigas"},{value:"highest",label:"Maior valor"}]}/>
-                    </div>
-                  )}
+                  <h2 className="font-semibold">{customRange ? "Movimentações do período" : "Movimentações do mês"}</h2>
+                  <FinanceSelect id="entry-sort" label="Ordenar por" hideLabel value={sort} onChange={setSort}
+                    options={[{value:"newest",label:"Mais recentes"},{value:"oldest",label:"Mais antigas"},{value:"highest",label:"Maior valor"}]} />
                 </div>
                 <div className="overflow-x-auto" role="region" aria-label="Tabela de transações" tabIndex={0}>
-                  <table className="w-full min-w-[40rem] text-left text-sm">
-                    <thead className="bg-secondary/55 text-xs text-muted-foreground">
-                      <tr>
-                        <th scope="col" className="px-5 py-3 font-medium">Descrição</th>
-                        <th scope="col" className="px-3 py-3 font-medium">Competência</th>
-                        <th scope="col" className="px-3 py-3 font-medium">Status</th>
-                        <th scope="col" className="px-3 py-3 font-medium">Categoria</th>
-                        <th scope="col" className="px-3 py-3 font-medium">Conta / cartão</th>
-                        <th scope="col" className="whitespace-nowrap px-5 py-3 text-right font-medium">Valor</th>
-                        {tab === "transactions" && <th scope="col" className="px-3 py-3 text-right font-medium">Ações</th>}
+                  <table role="table" className="financial-table sm:min-w-[40rem]">
+                    <thead role="rowgroup">
+                      <tr role="row">
+                        <th role="columnheader" scope="col" className="px-5 py-3 font-medium">Descrição</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Competência</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Status</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Categoria</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Conta / cartão</th>
+                        <th role="columnheader" scope="col" className="whitespace-nowrap px-5 py-3 text-right font-medium">Valor</th>
+                        {tab === "transactions" && <th role="columnheader" scope="col" className="px-3 py-3 text-right font-medium">Ações</th>}
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody role="rowgroup">
                       {displayRows.map((group) => (
                         <Fragment key={`${group[0].entry_source}:${group[0].id}`}>
                         {group.length > 1 && group[0].installment_plan_id && (
-                          <tr className="border-t border-border bg-secondary/30">
-                            <td colSpan={7} className="px-5 py-2 text-sm font-medium">
-                              <Link className="text-lavender hover:underline" href={planUrl(group[0].installment_plan_id)}>
+                          <tr role="row" className="border-t border-border bg-secondary/30">
+                            <td role="cell" data-primary colSpan={7} className="px-5 py-2 text-sm font-medium">
+                              <Link className="text-primary-ink hover:underline" href={planUrl(group[0].installment_plan_id)}>
                                 {installmentData?.plans.find((plan) => plan.id === group[0].installment_plan_id)?.description ?? "Compra parcelada"}
                               </Link>
                             </td>
@@ -655,48 +753,50 @@ function FinanceDashboard() {
                         const incoming = transaction.kind === "income";
                         const transfer = transaction.kind === "transfer";
                         const movement = cents(transaction.amount);
+                        const relatedGoals=goalLinks.get(`${transaction.kind}:${transaction.id}`);
                         const creditMovement = transaction.entry_source !== "core";
                         const overdue = (transaction.status==="pending"||transaction.status==="forecast") &&
                           (transaction.entry_source==="card_forecast"?transaction.date:transaction.due_date??transaction.date)<today;
                         return (
-                          <tr key={`${transaction.entry_source}:${transaction.kind}:${transaction.id}`} className="border-t border-border">
-                            <td className="max-w-72 break-words px-5 py-3 font-medium">
-                              {transaction.installment_plan_id ? <Link className="text-lavender hover:underline"
+                          <tr role="row" key={`${transaction.entry_source}:${transaction.kind}:${transaction.id}`} className="border-t border-border">
+                            <td role="cell" data-primary className="max-w-72 break-words px-5 py-3 font-medium">
+                              {transaction.installment_plan_id ? <Link className="text-primary-ink hover:underline"
                                 href={planUrl(transaction.installment_plan_id)}>{transaction.description}</Link>
-                                : transaction.recurring_occurrence_id ? <Link className="text-lavender hover:underline"
+                                : transaction.recurring_occurrence_id ? <Link className="text-primary-ink hover:underline"
                                   href={occurrenceUrl(transaction.recurring_occurrence_id)}>{transaction.description}</Link> : transaction.description}
-                              <span className="block text-xs text-muted-foreground">{transfer?"Transferência":transaction.installment_plan_id?"Parcelado":
+                              <span className="block text-xs text-muted-foreground">{transaction.investment_nature ? investmentLabels[transaction.investment_nature] : transfer?"Transferência":transaction.installment_plan_id?"Parcelado":
                                 transaction.recurring_occurrence_id?"Recorrente":creditMovement?"Cartão de crédito":"Único"}</span>
+                              {relatedGoals?.size ? <button type="button" className="block text-left text-xs text-primary-ink hover:underline" onClick={()=>setTab("goals")}>Metas · {[...relatedGoals].join(", ")}</button> : null}
                             </td>
-                            <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{transaction.date.split("-").reverse().join("/")}</td>
-                            <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">
-                              {overdue?<span className="text-expense">Atrasado</span>:statusLabels[transaction.status]}
+                            <td role="cell" data-label="Competência" className="whitespace-nowrap px-3 py-3 text-muted-foreground">{transaction.date.split("-").reverse().join("/")}</td>
+                            <td role="cell" data-label="Status" className="whitespace-nowrap px-3 py-3 text-muted-foreground">
+                              <StatusBadge status={overdue ? "overdue" : transaction.status} label={overdue ? "Atrasado" : transfer && transaction.status === "pending" ? "Previsto" : statusLabels[transaction.status]} />
                               {!transfer && transaction.due_date && <span className="block text-xs">Venc. {transaction.due_date.split("-").reverse().join("/")}</span>}
                               {!transfer && transaction.settled_date && <span className="block text-xs">Efetivo {transaction.settled_date.split("-").reverse().join("/")}</span>}
                             </td>
-                            <td className="px-3 py-3 text-muted-foreground">
+                            <td role="cell" data-label="Categoria" className="px-3 py-3 text-muted-foreground">
                               <span className="inline-flex items-center gap-2">
                                 {category && <CategoryIcon category={category} />}
                                 {category?.name ?? (transfer ? "—" : "Sem categoria")}
                               </span>
                             </td>
-                            <td className="px-3 py-3 text-muted-foreground">
+                            <td role="cell" data-label="Conta ou cartão" className="px-3 py-3 text-muted-foreground">
                               {accountMap.get(transaction.account_id ?? "") ?? cardMap.get(transaction.card_id ?? "") ?? "Sem conta"}
                               {transfer && <span className="block">→ {accountMap.get(transaction.destination_account_id ?? "")}</span>}
                             </td>
-                            <td className={`whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums ${transfer || transaction.kind === "card_payment" ? "text-lavender" : incoming || movement < 0n ? "text-income" : "text-expense"}`}>
+                            <td role="cell" data-label="Valor" data-numeric className={`whitespace-nowrap px-5 py-3 text-right font-medium tabular-nums ${transfer ? "text-transfer" : transaction.kind === "card_payment" ? "text-primary-ink" : incoming || movement < 0n ? "text-income" : "text-expense"}`}>
                               {transfer ? "" : incoming || movement < 0n ? "+" : "−"} {formatCents(movement < 0n ? -movement : movement)}
                             </td>
                             {tab === "transactions" && !creditMovement && !transaction.installment_plan_id && !transaction.recurring_occurrence_id && (
-                              <td className="px-3 py-2">
-                                <div className="flex justify-end">
+                              <td role="cell" data-actions className="px-3 py-2">
+                                <div className="flex flex-wrap justify-start gap-1 sm:justify-end">
                                   <Button variant="ghost" size="sm" aria-label={`Editar ${transaction.description}`} onClick={() => { setEntryDraft({ entry: transaction, mode: "edit" }); setTransactionOpen(true); }}>Editar</Button>
                                   <Button variant="ghost" size="sm" aria-label={`Duplicar ${transaction.description}`} onClick={() => { setEntryDraft({ entry: transaction, mode: "duplicate" }); setTransactionOpen(true); }}>Duplicar</Button>
-                                  <Button variant="ghost" size="sm" aria-label={`Excluir ${transaction.description}`} onClick={() => removeTransaction(transaction)}>Excluir</Button>
+                                  <Button variant="ghost" size="sm" aria-label={`Excluir ${transaction.description}`} onClick={() => removeTransaction(transaction)}>{transfer ? "Cancelar" : "Excluir"}</Button>
                                 </div>
                               </td>
                             )}
-                            {tab === "transactions" && (transaction.installment_plan_id||transaction.recurring_occurrence_id) && <td />}
+                            {tab === "transactions" && (creditMovement||transaction.installment_plan_id||transaction.recurring_occurrence_id) && <td role="cell" data-actions />}
                           </tr>
                         );
                         })}
@@ -705,11 +805,10 @@ function FinanceDashboard() {
                     </tbody>
                   </table>
                 </div>
-                {!(tab === "overview" ? transactions.length : coreVisible.length) && (
-                  <p className="px-5 py-6 text-sm text-muted-foreground">
-                    {tab === "transactions" && invoicesInPeriod.length ? "Os lançamentos de cartão estão nas faturas abaixo." :
-                      transactions.length ? "Nenhuma transação corresponde aos filtros." : "Nenhuma transação neste período."}
-                  </p>
+                {!coreVisible.length && (
+                  <EmptyState title={transactions.length ? "Sem resultados na tabela" : "Sem transações neste período"}
+                    description={tab === "transactions" && invoicesInPeriod.length ? "Os lançamentos de cartão estão nas faturas abaixo." :
+                      transactions.length ? "Altere os filtros para ver outras transações." : undefined} />
                 )}
               </Card>
               {tab === "transactions" && invoicesInPeriod.length > 0 && (
@@ -722,22 +821,22 @@ function FinanceDashboard() {
                       .reduce((sum,item)=>sum+cents(item.amount),0n);
                     const expanded=expandedInvoices[invoice.id]??!unconstrained;
                     return (
-                    <Card key={invoice.id} className="rounded-2xl border-border">
+                    <Card key={invoice.id} className="rounded-card border-border">
                       <details open={expanded} onToggle={(event) => {
                         const expanded = event.currentTarget.open;
                         setExpandedInvoices((previous) => previous[invoice.id] === expanded ? previous : { ...previous, [invoice.id]: expanded });
                       }}>
                         <summary className="cursor-pointer px-5 py-4 text-sm font-medium">
-                          <span>{cardMap.get(invoice.card_id)} · {cycleLabel(invoice.cycle_month)} · {invoiceStatus[invoice.status]}</span>
+                          <span>{cardMap.get(invoice.card_id)} · {cycleLabel(invoice.cycle_month)} <StatusBadge status={invoice.status} label={invoiceStatus[invoice.status]} /></span>
                           <span className="mt-1 block text-xs text-muted-foreground">Vence {shortDate(invoice.due_on)} · Total {formatCents(cents(invoice.payments)+cents(invoice.remaining))}
                             {" · "}Pago {money(invoice.payments)} · Restante {money(invoice.remaining)} · {activity?.item_count??0} lançamento(s)</span>
-                          {activity&&cents(activity.projected)>0n&&<span className="block text-xs text-lavender">Previsto adicional {money(activity.projected)}</span>}
+                          {activity&&cents(activity.projected)>0n&&<span className="block text-xs text-primary-ink">Previsto adicional {money(activity.projected)}</span>}
                           {!unconstrained&&<span className="block text-xs text-muted-foreground">Subtotal das compras no filtro {formatCents(subtotal)}</span>}
                         </summary>
                         {expanded && (
                           <div className="border-t border-border p-5">
                             <InvoiceDetails invoice={invoice} accounts={accounts} categories={categories} revision={revision} onAction={setCreditAction}
-                              activity={activity} matchingIds={unconstrained?undefined:new Set(matching.map((item)=>item.id))} />
+                              activity={activity} goalLabels={goalLinks} matchingIds={unconstrained?undefined:new Set(matching.map((item)=>item.id))} />
                           </div>
                         )}
                       </details>

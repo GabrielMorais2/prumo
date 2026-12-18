@@ -1,0 +1,180 @@
+/* Source of truth for appearance. RGB channels support Tailwind opacity modifiers. */
+:root {
+  color-scheme: light;
+  --background: 237 243 251; /* #EDF3FB */
+  --foreground: 51 51 51; /* #333333 */
+  --surface: 255 255 255; /* #FFFFFF */
+  --surface-secondary: 245 247 251; /* #F5F7FB */
+  --surface-hover: 241 244 249; /* #F1F4F9 */
+  --sidebar: 255 255 255; /* #FFFFFF */
+  --border: 223 229 237; /* #DFE5ED */
+  --divider: 232 237 243; /* #E8EDF3 */
+  --text-secondary: 97 97 97; /* #616161 */
+  --text-muted: 117 117 117; /* #757575 */
+  --muted-foreground: 104 104 104; /* #686868 */
+  --text-disabled: 158 158 158; /* #9E9E9E */
+  --icon: 97 97 97; /* #616161 */
+  --input-background: 255 255 255; /* #FFFFFF */
+  --input: 137 148 164; /* #8994A4 */
+  --overlay: 0 0 0; /* #000000 */
+  --primary: 124 77 255; /* #7C4DFF */
+  --primary-hover: 101 21 221; /* #6515DD */
+  --primary-subtle: 240 235 255; /* #F0EBFF */
+  --primary-foreground: 255 255 255; /* #FFFFFF */
+  --primary-ink: 100 57 210; /* #6439D2 */
+  --action: 124 77 255; /* #7C4DFF */
+  --action-hover: 101 21 221; /* #6515DD */
+  --action-active: 87 16 185; /* #5710B9 */
+  --secondary: 38 166 154; /* #26A69A */
+  --ring: 101 21 221; /* #6515DD */
+  --destructive: 181 41 50; /* #B52932 */
+  --destructive-hover: 151 32 41; /* #972029 */
+  --income: 102 187 106; /* #66BB6A */
+  --expense: 239 83 80; /* #EF5350 */
+  --success: 0 150 136; /* #009688 */
+  --warning: 255 165 0; /* #FFA500 */
+  --transfer: 66 165 245; /* #42A5F5 */
+  --info: 66 165 245; /* #42A5F5 */
+  --favorite: 255 187 51; /* #FFBB33 */
+  --premium: 255 192 0; /* #FFC000 */
+  --income-foreground: 33 102 56; /* #216638 */
+  --expense-foreground: 181 41 50; /* #B52932 */
+  --success-foreground: 0 104 92; /* #00685C */
+  --warning-foreground: 130 80 0; /* #825000 */
+  --transfer-foreground: 24 91 148; /* #185B94 */
+  --info-foreground: 24 91 148; /* #185B94 */
+  --favorite-foreground: 121 80 0; /* #795000 */
+  --premium-foreground: 110 81 0; /* #6E5100 */
+  --neutral: 86 102 120; /* #566678 */
+  --overlay-opacity: 0.45;
+  --font-body: "Noto Sans Variable", system-ui, sans-serif;
+  --font-display: "Maven Pro Variable", "Noto Sans Variable", system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --text-display: 2rem;
+  --text-page: 1.75rem;
+  --text-section: 1.25rem;
+  --text-card: 1rem;
+  --text-value: 1.25rem;
+  --text-value-large: 1.75rem;
+  --text-body: 0.875rem;
+  --text-label: 0.8125rem;
+  --text-caption: 0.75rem;
+  --text-small: 0.6875rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --radius-control: 10px;
+  --radius-card: 15px;
+  --radius-popover: 12px;
+  --radius-dialog: 20px;
+  --radius-action: 30px;
+  --radius: var(--radius-control);
+  --control-height: 2.75rem;
+  --header-height: 4rem;
+  --sidebar-wide: 15.5rem;
+  --sidebar-narrow: 4.5rem;
+  --border-width: 1px;
+  --shadow-card: 0 1px 2px rgb(24 37 59 / 0.04);
+  --shadow-popover: 0 8px 24px rgb(24 37 59 / 0.12);
+  --shadow-dialog: 0 20px 56px rgb(20 31 51 / 0.25);
+  --duration-quick: 160ms;
+  --duration-dialog: 220ms;
+  --duration-sidebar: 240ms;
+  --duration-chart: 400ms;
+  --layer-header: 10;
+  --layer-overlay: 40;
+  --layer-dialog: 50;
+  --layer-popover: 60;
+  --layer-tooltip: 70;
+  --layer-confirm-overlay: 80;
+  --layer-confirm-dialog: 90;
+  --chart-1: 124 77 255; /* #7C4DFF */
+  --chart-2: 38 166 154; /* #26A69A */
+  --chart-3: 66 165 245; /* #42A5F5 */
+  --chart-4: 239 83 80; /* #EF5350 */
+  --chart-5: 255 183 77; /* #FFB74D */
+  --chart-6: 171 71 188; /* #AB47BC */
+  --chart-7: 102 187 106; /* #66BB6A */
+  --chart-8: 236 64 122; /* #EC407A */
+  --chart-9: 141 110 99; /* #8D6E63 */
+  --chart-10: 120 144 156; /* #78909C */
+}
+
+.dark {
+  color-scheme: dark;
+  --background: 28 28 30; /* #1C1C1E */
+  --foreground: 255 255 255; /* #FFFFFF */
+  --surface: 44 44 46; /* #2C2C2E */
+  --surface-secondary: 58 58 60; /* #3A3A3C */
+  --surface-hover: 58 58 60; /* #3A3A3C */
+  --sidebar: 44 44 46; /* #2C2C2E */
+  --border: 56 56 58; /* #38383A */
+  --divider: 56 56 58; /* #38383A */
+  --text-secondary: 190 190 190; /* #BEBEBE */
+  --text-muted: 158 158 158; /* #9E9E9E */
+  --muted-foreground: 166 166 166; /* #A6A6A6 */
+  --text-disabled: 99 99 102; /* #636366 */
+  --icon: 190 190 190; /* #BEBEBE */
+  --input-background: 44 44 46; /* #2C2C2E */
+  --input: 128 128 130; /* #808082 */
+  --overlay: 0 0 0; /* #000000 */
+  --primary: 124 77 255; /* #7C4DFF */
+  --primary-hover: 144 102 255; /* #9066FF */
+  --primary-subtle: 60 49 89; /* #3C3159 */
+  --primary-foreground: 255 255 255; /* #FFFFFF */
+  --primary-ink: 197 177 255; /* #C5B1FF */
+  --action: 124 77 255; /* #7C4DFF */
+  --action-hover: 110 64 237; /* #6E40ED */
+  --action-active: 97 52 217; /* #6134D9 */
+  --secondary: 38 166 154; /* #26A69A */
+  --ring: 191 169 255; /* #BFA9FF */
+  --destructive: 172 55 68; /* #AC3744 */
+  --destructive-hover: 164 45 57; /* #A42D39 */
+  --income: 102 187 106; /* #66BB6A */
+  --expense: 239 83 80; /* #EF5350 */
+  --success: 0 150 136; /* #009688 */
+  --warning: 255 183 77; /* #FFB74D */
+  --transfer: 66 165 245; /* #42A5F5 */
+  --info: 66 165 245; /* #42A5F5 */
+  --favorite: 255 209 102; /* #FFD166 */
+  --premium: 255 213 79; /* #FFD54F */
+  --income-foreground: 155 218 160; /* #9BDAA0 */
+  --expense-foreground: 255 151 151; /* #FF9797 */
+  --success-foreground: 123 212 201; /* #7BD4C9 */
+  --warning-foreground: 255 203 126; /* #FFCB7E */
+  --transfer-foreground: 146 207 253; /* #92CFFD */
+  --info-foreground: 146 207 253; /* #92CFFD */
+  --favorite-foreground: 255 209 102; /* #FFD166 */
+  --premium-foreground: 255 213 79; /* #FFD54F */
+  --neutral: 190 190 190; /* #BEBEBE */
+  --overlay-opacity: 0.65;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-popover: 0 6px 18px rgb(0 0 0 / 0.25);
+  --shadow-dialog: 0 16px 40px rgb(0 0 0 / 0.38);
+}
+
+/* Financial series use the existing semantic markers in both themes. */
+:root {
+  --viz-income: rgb(var(--income-mark));
+  --viz-expense: rgb(var(--expense-mark));
+  --viz-investment: rgb(var(--primary));
+  --viz-secondary: rgb(var(--transfer-mark));
+  --viz-wealth: rgb(var(--primary));
+  --viz-neutral: rgb(var(--muted-foreground));
+  --viz-grid: rgb(var(--divider));
+  --viz-zero: rgb(var(--muted-foreground) / .55);
+  --viz-surface: rgb(var(--surface));
+}
+.dark {
+  --viz-wealth: rgb(var(--transfer-mark));
+}

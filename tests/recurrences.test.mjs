@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { readFile,readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
@@ -15,8 +15,9 @@ test("lançamentos unificados e recorrências em PostgreSQL",async(t)=>{
   `);
   await db.exec(await readFile(new URL("../supabase/schema.sql",import.meta.url),"utf8"));
   const migrations=new URL("../supabase/migrations/",import.meta.url);
-  const files=(await readdir(migrations)).sort();
-  for(const file of files.slice(0,-1))await db.exec(await readFile(new URL(file,migrations),"utf8"));
+  const files=(await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort();
+  const recurrenceMigration=files.findIndex((file)=>file.endsWith("_unified_recurring.sql"));
+  for(const file of files.slice(0,recurrenceMigration))await db.exec(await readFile(new URL(file,migrations),"utf8"));
   const first=randomUUID(),second=randomUUID();
   await rows("insert into auth.users values ($1),($2)",[first,second]);
   const authenticate=async(id)=>{
@@ -39,7 +40,7 @@ test("lançamentos unificados e recorrências em PostgreSQL",async(t)=>{
   const oldPlan=await installment({next:2,firstDate:"2024-02-20"});
   const prior=await rows("select id,remaining,state from (select id,remaining,status as state,number from installment_schedule where plan_id=$1) s order by number",[oldPlan]);
   await db.exec("reset role");
-  await db.exec(await readFile(new URL(files.at(-1),migrations),"utf8"));
+  for(const file of files.slice(recurrenceMigration))await db.exec(await readFile(new URL(file,migrations),"utf8"));
   await authenticate(first);
 
   const create=async({id=randomUUID(),kind="expense",value="42.50",start="2024-01-31",count=4,frequency="monthly",every=1,unit="days",variable=false,credit=false,bank=account,name="Série"}={})=>{

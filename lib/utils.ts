@@ -1,8 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+const merge = extendTailwindMerge({
+  extend: { classGroups: {
+    "font-size": [{ text: ["display", "page", "section", "card-title", "value", "value-lg", "body", "label", "caption", "small"] }],
+    rounded: [{ rounded: ["control", "card", "popover", "dialog", "action"] }],
+  } },
+});
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return merge(clsx(inputs));
 }
 
 // This check can be removed, it is just for tutorial purposes

@@ -10,8 +10,8 @@ export function EntryDialogFrame({ embedded, title, description, saving, childre
 }) {
   if (embedded) return <>{children}</>;
   return (
-    <DialogContent onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => event.preventDefault()}>
-      <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+    <DialogContent dismissible={!saving} onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => event.preventDefault()}>
+      <DialogTitle>{title}</DialogTitle>
       <DialogDescription className="sr-only">{description}</DialogDescription>
       {children}
     </DialogContent>

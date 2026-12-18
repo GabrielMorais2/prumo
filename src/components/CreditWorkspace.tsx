@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -7,6 +7,7 @@ import type { CreditAction } from "@/components/CreditActionDialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FinanceSelect } from "@/components/FinanceSelect";
+import { EmptyState, LoadingSkeleton, Notice, StatusBadge } from "@/components/ui/feedback";
 import { cents, formatCents } from "@/lib/money";
 import { currentCycle, invoiceStatus, money, nextCycle, readPages, shortDate, type CardPayment, type CardRefund, type CreditCard, type CreditPurchase, type CreditTotals, type Invoice, type InvoiceActivity } from "@/lib/credit";
 import { MESES } from "@/lib/format";
@@ -39,13 +40,13 @@ function StatementSummary({ invoice, projected }: { invoice: Invoice; projected?
           </div>
         ))}
       </dl>
-      {projected && cents(projected)>0n && <p className="mt-3 text-sm text-lavender">Cobranças previstas: {money(projected)} · Projeção total a pagar: {formatCents(cents(invoice.remaining)+cents(projected))}</p>}
+      {projected && cents(projected)>0n && <p className="mt-3 text-sm text-primary-ink">Cobranças previstas: {money(projected)} · Projeção total a pagar: {formatCents(cents(invoice.remaining)+cents(projected))}</p>}
       {cents(invoice.carry_credit) > 0n && <p className="mt-3 text-sm text-income">Crédito para próximas faturas: {money(invoice.carry_credit)}</p>}
     </>
   );
 }
 
-export function InvoiceDetails({ invoice, accounts, categories, revision, onAction, activity, matchingIds }: {
+export function InvoiceDetails({ invoice, accounts, categories, revision, onAction, activity, matchingIds, goalLabels }: {
   invoice: Invoice;
   accounts: Account[];
   categories: Category[];
@@ -53,6 +54,7 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
   onAction: CreditActionHandler;
   activity?: InvoiceActivity;
   matchingIds?: ReadonlySet<string>;
+  goalLabels?: ReadonlyMap<string,ReadonlySet<string>>;
 }) {
   const key = `${invoice.id}:${revision}`;
   const [data, setData] = useState<{ key: string; purchases: CreditPurchase[]; payments: CardPayment[]; refunds: CardRefund[];
@@ -89,11 +91,11 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
         <Button onClick={() => onAction({ type: "pay", invoice })} disabled={!accounts.some((account) => !account.archived_at)}>Pagar fatura</Button>
       )}
       {error === key ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-expense" role="alert">
+        <Notice tone="error">
           Não foi possível carregar a fatura.
           <Button variant="outline" size="sm" onClick={() => { setError(""); setRetry((value) => value + 1); }}>Tentar novamente</Button>
-        </p>
-      ) : data?.key !== key ? <p role="status" className="text-sm text-muted-foreground">Carregando itens…</p> : (
+        </Notice>
+      ) : data?.key !== key ? <LoadingSkeleton label="Carregando itens da fatura" /> : (
         <>
           <section>
             <h3 className="mb-2 text-sm font-semibold">Compras</h3>
@@ -105,11 +107,13 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
                 const category = categories.find((item) => item.id === purchase.category_id);
                 const installment = data.installments.find((item) => item.purchase_id === purchase.id);
                 const recurring = data.recurring.find((item)=>item.purchase_id===purchase.id);
+                const goals=goalLabels?.get(`expense:${purchase.id}`);
                 return (
                   <li key={purchase.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2 text-sm">
                     <div className="min-w-0">
                       <p className="break-words font-medium">{purchase.description}</p>
                       <p className="text-xs text-muted-foreground">{shortDate(purchase.purchased_on)} · {category?.name ?? "Sem categoria"}{recurring?" · Recorrente":""}{installment?" · Parcelada":""}</p>
+                      {goals?.size ? <p className="text-xs text-primary-ink">Metas · {[...goals].join(", ")}</p> : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="mr-1 font-medium tabular-nums">{money(purchase.amount)}</span>
@@ -166,7 +170,7 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
   );
 }
 
-export default function CreditWorkspace({ cards, limits, invoices, activity, accounts, categories, today, revision, onAction, onArchive, onNewEntry, renderInstallments }: {
+export default function CreditWorkspace({ cards, limits, invoices, activity, accounts, categories, today, revision, onAction, onArchive, onNewEntry, renderInstallments, initialSelected }: {
   cards: CreditCard[];
   limits: CreditTotals[];
   invoices: Invoice[];
@@ -179,8 +183,9 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
   onArchive: (card: CreditCard) => void;
   onNewEntry: (card: CreditCard) => void;
   renderInstallments: (card: CreditCard) => ReactNode;
+  initialSelected?: string;
 }) {
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialSelected??"");
   const [months, setMonths] = useState<Record<string, string>>({});
   const [detailTab,setDetailTab]=useState("invoices");
   const active = cards.find((card) => card.id === selected) ?? cards.find((card) => !card.archived_at) ?? cards[0];
@@ -202,7 +207,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
         <h2 className="font-semibold">Meus cartões</h2>
         <Button onClick={() => onAction({ type: "card" })}><Plus /> Novo cartão</Button>
       </div>
-      {cards.length === 0 && <p className="text-sm text-muted-foreground">Cadastre um cartão para registrar compras e acompanhar faturas.</p>}
+      {cards.length === 0 && <EmptyState icon={CardIcon} title="Sem cartões" description="Cadastre um cartão para registrar compras e acompanhar faturas." />}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {cards.map((card) => {
           const totals = limits.find((item) => item.card_id === card.id);
@@ -210,7 +215,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
           const used = cents(totals?.used ?? "0");
           const percent = total > 0n ? Math.min(100, Number(used * 100n / total)) : used > 0n ? 100 : 0;
           return (
-            <Card key={card.id} className={`rounded-2xl border-border p-4 ${active?.id === card.id ? "ring-1 ring-ring" : ""}`}>
+            <Card key={card.id} className={`p-5 ${active?.id === card.id ? "ring-2 ring-ring" : ""}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <CardIcon className="size-6 shrink-0" style={{ color: card.color }} />
@@ -239,7 +244,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
         })}
       </div>
       {active && (
-        <Card className="space-y-4 rounded-2xl border-border p-4 sm:p-6">
+        <Card className="space-y-4 rounded-card border-border p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="break-words text-lg font-semibold">{active.name}</h2>
             <Button disabled={Boolean(active.archived_at)} onClick={() => onNewEntry(active)}><Plus /> Nova compra</Button>
@@ -273,10 +278,10 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
           </div>
           {invoice ? (
             <div className="space-y-3">
-              <p className={`text-sm font-medium ${invoice.status === "overdue" ? "text-expense" : "text-lavender"}`}>{invoiceStatus[invoice.status]}</p>
+              <StatusBadge status={invoice.status} label={invoiceStatus[invoice.status]} />
               <InvoiceDetails invoice={invoice} accounts={accounts} categories={categories} revision={revision} onAction={onAction} activity={activityMap.get(invoice.id)} />
             </div>
-          ) : <p className="text-sm text-muted-foreground">Nenhuma movimentação neste ciclo.</p>}
+          ) : <EmptyState title="Sem movimentações neste ciclo" description="Escolha outro mês para consultar o histórico." />}
           </>}
         </Card>
       )}

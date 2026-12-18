@@ -1,8 +1,8 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { cents, decimalInput, formatCents } from "../src/lib/money.ts";
+import { cents, decimalInput, formatCents, formatMoneyInput } from "../src/lib/money.ts";
 
 const owner = "10000000-0000-0000-0000-000000000001";
 const other = "10000000-0000-0000-0000-000000000002";
@@ -47,6 +47,14 @@ before(async () => {
   [{ id: destination }] = await rows("insert into accounts(name, type, initial_balance) values ('Reserva','savings',20) returning id");
 });
 after(() => db.close());
+
+test("formatação do campo monetário preserva o centavo e deixa entradas inválidas editáveis", () => {
+  assert.equal(formatMoneyInput("1234.56"), "1.234,56");
+  assert.equal(decimalInput(formatMoneyInput("9999999999.99")), "9999999999.99");
+  assert.equal(formatMoneyInput("0"), "0,00");
+  assert.equal(formatMoneyInput(""), "");
+  assert.equal(formatMoneyInput("1,234"), "1,234");
+});
 
 test("valores decimais e formatação preservam os centavos", () => {
   assert.equal(decimalInput(" 12,50 "), "12.50");

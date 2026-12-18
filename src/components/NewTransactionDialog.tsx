@@ -1,24 +1,22 @@
-﻿"use client";
+"use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Account, Category, EntryKind, Transaction, TransactionWrite } from "@/lib/types";
+import { GoalAllocationFields } from "@/components/GoalAllocationFields";
+import type { GoalAllocation } from "@/lib/financial-goals";
+import type { EntryPreset } from "@/components/GlobalEntryDialog";
+import { classifyTransfer, investmentLabels, type Position } from "@/lib/investments";
 import { bankMethods } from "@/lib/types";
 import { cents, decimalInput } from "@/lib/money";
-import { Button } from "@/components/ui/button";
-import { EntryDialogFrame } from "@/components/EntryDialogFrame";
-import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/feedback";
+import { EntryActions,EntryAmount,EntryForm,EntryNotes,EntryOptions,EntryPicker,EntrySection,EntrySegment,EntryText,FinancialEntryFrame,accountOption,categoryOption,entryKinds,useEntryDraft } from "@/components/FinancialEntryForm";
 import { Label } from "@/components/ui/label";
-import { FinanceSelect } from "@/components/FinanceSelect";
 
-const kinds = [
-  { value: "expense", label: "Despesa" },
-  { value: "income", label: "Receita" },
-  { value: "transfer", label: "Transferência" },
-];
-
-export default function NewTransactionDialog({ accounts, categories, defaultDate, entry, mode, onClose, onSave, forcedKind, embedded, onBusy }: {
+export default function NewTransactionDialog({ accounts, categories, positions = [], preset, defaultDate, entry, mode, onClose, onSave, forcedKind, embedded, onBusy, configuration }: {
   accounts: Account[];
   categories: Category[];
+  positions?: Position[];
+  preset?: EntryPreset;
   defaultDate: string;
   entry?: Transaction;
   mode: "new" | "edit" | "duplicate";
@@ -26,26 +24,37 @@ export default function NewTransactionDialog({ accounts, categories, defaultDate
   onSave: (entry: TransactionWrite) => Promise<void>;
   forcedKind?: EntryKind;
   embedded?: boolean;
+  configuration?:ReactNode;
   onBusy?: (busy: boolean) => void;
 }) {
   const [kind, setKind] = useState<EntryKind>(forcedKind ?? (entry?.kind === "card_payment" ? "expense" : entry?.kind ?? "expense"));
-  const [paymentMethod, setPaymentMethod] = useState(entry?.payment_method ?? "none");
-  const [categoryId, setCategoryId] = useState(entry?.category_id ?? "none");
-  const [accountId, setAccountId] = useState(entry ? entry.account_id ?? "none" : accounts.find((account) => !account.archived_at)?.id ?? "none");
-  const [destination, setDestination] = useState(entry?.destination_account_id ?? "");
-  const [status, setStatus] = useState(entry?.status === "pending" || mode === "duplicate" ? "pending" : "settled");
+  const [paymentMethod, setPaymentMethod] = useEntryDraft("bank-method",entry?.payment_method ?? "none");
+  const [categoryId, setCategoryId] = useEntryDraft(`category:${kind}`,entry?.category_id ?? "none");
+  const [accountId, setAccountId] = useEntryDraft(`account:${kind==="transfer"?"transfer":"bank"}`,entry ? entry.account_id ?? "none" : preset?.sourceId ?? accounts.find((account) => !account.archived_at)?.id ?? "none");
+  const [destination, setDestination] = useEntryDraft("transfer-destination",entry?.destination_account_id ?? preset?.destinationId ?? "");
+  const [status, setStatus] = useEntryDraft(`status:${kind}`,entry?.status === "pending" || mode === "duplicate" ? "pending" : "settled");
+  const [sourcePosition, setSourcePosition] = useEntryDraft("transfer-source-position",entry?.source_position_id ?? "cash");
+  const [destinationPosition, setDestinationPosition] = useEntryDraft("transfer-destination-position",entry?.destination_position_id ?? "cash");
+  const [investmentReturn, setInvestmentReturn] = useState(entry?.investment_nature === "investment_return" || Boolean(preset?.investmentReturn));
+  const goalEntry = preset?.goalEntry;
+  const [allocations,setAllocations] = useState<GoalAllocation[]>(goalEntry ? [{goal_id:goalEntry.goalId,amount:""}] : []);
+  const request = useRef<string>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const transfer = kind === "transfer";
+  const nature = classifyTransfer(accounts.find((item) => item.id === accountId), accounts.find((item) => item.id === destination));
+  const positionOptions = (id: string) => [{ value: "cash", label: "Caixa da carteira" },
+    ...positions.filter((item) => item.account_id === id).map((item) => ({ value: item.id, label: item.name }))];
   const editing = mode === "edit";
   const categoryMap = new Map(categories.map((category) => [category.id, category]));
   const availableCategories = categories.filter((category) => category.kind === kind && (
     (!category.archived_at && !categoryMap.get(category.parent_id ?? "")?.archived_at) || (editing && category.id === entry?.category_id)
   ));
 
-  function accountOptions(original?: string | null) {
+  function accountOptions(original?: string | null, isDestination = false) {
     return accounts.filter((account) => !account.archived_at || (editing && account.id === original))
-      .map((account) => ({ value: account.id, label: account.name }));
+      .filter((account)=>!goalEntry || (isDestination ? account.type === "investment" : !["investment","meal_voucher"].includes(account.type)))
+      .map(accountOption);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -55,7 +64,7 @@ export default function NewTransactionDialog({ accounts, categories, defaultDate
     const amount = decimalInput(String(fields.get("amount")));
     const date = String(fields.get("date"));
     const category = availableCategories.find((item) => item.id === categoryId);
-    const description = String(fields.get("description")).trim() || category?.name || (transfer ? "Transferência" : "Transação");
+    const description = String(fields.get("description")).trim() || category?.name || (transfer ? investmentLabels[nature] : investmentReturn ? "Rendimento de investimento" : "Transação");
     const due = String(fields.get("due") ?? "");
     const settled = String(fields.get("settled") ?? "");
 
@@ -64,8 +73,28 @@ export default function NewTransactionDialog({ accounts, categories, defaultDate
       return;
     }
     const selectedAccount = accountOptions(entry?.account_id).some((option) => option.value === accountId) ? accountId : null;
-    if (transfer && (!selectedAccount || selectedAccount === destination || !accountOptions(entry?.destination_account_id).some((option) => option.value === destination))) {
-      setError("Selecione duas contas distintas para a transferência.");
+    if (transfer && (!selectedAccount || (selectedAccount === destination && sourcePosition === destinationPosition) || !accountOptions(entry?.destination_account_id,true).some((option) => option.value === destination))) {
+      setError("Selecione contas ou posições distintas para a transferência.");
+      return;
+    }
+
+    const fee = transfer && nature === "redemption" ? decimalInput(String(fields.get("fee") || "0")) : "0";
+    const realizedReturn = transfer && nature === "redemption" ? decimalInput(String(fields.get("return") || "0")) : "0";
+    if (realizedReturn === null || cents(realizedReturn) < 0n || cents(realizedReturn) > cents(amount)) {
+      setError("O rendimento no resgate deve estar entre zero e o valor bruto.");
+      return;
+    }
+    if (fee === null || cents(fee) < 0n || cents(fee) >= cents(amount)) {
+      setError("Taxas e impostos devem ser menores que o valor bruto.");
+      return;
+    }
+
+    const goalAllocations = allocations.map((row)=>({ ...row,
+      amount: row.amount.trim() ? decimalInput(row.amount) ?? "" : allocations.length === 1 ? amount : "",
+    }));
+    if (goalEntry && (nature !== "contribution" || goalAllocations.some((row)=>!row.goal_id||!row.amount||cents(row.amount)<=0n)
+      || goalAllocations.reduce((sum,row)=>sum+cents(row.amount),0n)>cents(amount))) {
+      setError("Confira as metas e os valores. O total destinado deve caber no aporte.");
       return;
     }
 
@@ -75,15 +104,23 @@ export default function NewTransactionDialog({ accounts, categories, defaultDate
     try {
       const common = { description, amount, date, notes: String(fields.get("notes") ?? "").trim() };
       await onSave(kind === "transfer"
-        ? { ...common, kind, source_account_id: selectedAccount!, destination_account_id: destination }
+        ? { ...common, kind, source_account_id: selectedAccount!, destination_account_id: destination,
+            request_id: request.current ??= crypto.randomUUID(), planned: !goalEntry && nature !== "transfer" && status === "pending", fee,
+            goal_allocations: goalEntry ? goalAllocations : undefined, redemption_return: realizedReturn,
+            source_position_id: sourcePosition === "cash" ? null : sourcePosition,
+            destination_position_id: destinationPosition === "cash" ? null : destinationPosition }
         : {
-            ...common, kind, account_id: selectedAccount, category_id: category?.id ?? null,
+            ...common, kind, account_id: selectedAccount,
+            investment_return: kind === "income" && investmentReturn,
+            request_id: kind === "income" && investmentReturn ? request.current ??= crypto.randomUUID() : undefined,
+            category_id: category?.id ?? null,
             status: status === "pending" ? "pending" : kind === "income" ? "received" : "paid",
             due_date: due || null, settled_date: status === "pending" ? null : settled,
             payment_method: kind === "expense" && paymentMethod !== "none" ? paymentMethod : null,
           });
-    } catch {
-      setError("Não foi possível salvar. Verifique se as contas e categorias continuam disponíveis.");
+    } catch (error) {
+      const details = error as { code?: string; message?: string };
+      setError(details.code === "22023" && details.message ? details.message : "Não foi possível salvar. Verifique os dados e tente novamente.");
     } finally {
       setSaving(false);
       onBusy?.(false);
@@ -92,73 +129,73 @@ export default function NewTransactionDialog({ accounts, categories, defaultDate
 
   const title = mode === "edit" ? "Editar lançamento" : mode === "duplicate" ? "Duplicar lançamento" : "Novo lançamento";
 
-  return (
-    <EntryDialogFrame embedded={embedded} title={title} description="Preencha os dados da movimentação financeira." saving={saving}>
-      <form onSubmit={submit} className="mt-4 space-y-4">
-        <fieldset disabled={saving} className="space-y-4">
-          {!forcedKind && <FinanceSelect id="entry-kind" label="Tipo" value={kind}
-            options={editing ? kinds.filter((item) => (item.value === "transfer") === transfer) : kinds}
-            disabled={saving || (editing && transfer)}
-            onChange={(value) => { setKind(value as EntryKind); setCategoryId("none"); }} />}
-          <div className="space-y-2">
-            <Label htmlFor="entry-description">Descrição</Label>
-            <Input id="entry-description" name="description" defaultValue={entry?.description} placeholder="Ex.: Mercado" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="entry-amount">Valor (R$)</Label>
-            <Input id="entry-amount" name="amount" inputMode="decimal" defaultValue={entry?.amount} required />
-          </div>
-          {!transfer && (
-            <FinanceSelect id="entry-category" label="Categoria ou subcategoria" value={availableCategories.some((item) => item.id === categoryId) ? categoryId : "none"} onChange={setCategoryId} disabled={saving}
-              options={[{ value: "none", label: "Sem categoria" }, ...availableCategories.map((item) => ({
-                value: item.id, label: item.parent_id ? `${categoryMap.get(item.parent_id)?.name} / ${item.name}` : item.name,
-              }))]} />
-          )}
-          <FinanceSelect id="entry-account" label={transfer ? "Conta de origem" : "Conta"}
-            value={accountOptions(entry?.account_id).some((option) => option.value === accountId) ? accountId : transfer ? "" : "none"}
-            onChange={setAccountId} disabled={saving}
-            options={[...(!transfer ? [{ value: "none", label: "Sem conta" }] : []), ...accountOptions(entry?.account_id)]} />
-          {kind === "expense" && (
-            <FinanceSelect id="entry-payment-method" label="Meio de pagamento" value={paymentMethod} onChange={setPaymentMethod}
-              options={[{ value: "none", label: "Não informado" }, ...Object.entries(bankMethods).map(([value, label]) => ({ value, label }))]} />
-          )}
-          {transfer && (
-            <FinanceSelect id="entry-destination" label="Conta de destino"
-              value={destination !== accountId && accountOptions(entry?.destination_account_id).some((option) => option.value === destination) ? destination : ""}
-              onChange={setDestination} disabled={saving}
-              options={accountOptions(entry?.destination_account_id).filter((option) => option.value !== accountId)} />
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="entry-notes">Observações</Label>
-            <Input id="entry-notes" name="notes" defaultValue={entry?.notes} maxLength={2000} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="entry-date">{transfer ? "Data da transferência" : "Competência"}</Label>
-            <Input id="entry-date" name="date" type="date" defaultValue={entry?.date ?? defaultDate} required />
-          </div>
-          {!transfer && (
-            <>
-              <FinanceSelect id="entry-status" label="Status" value={status} onChange={setStatus} disabled={saving}
-                options={[{ value: "pending", label: "Pendente" }, { value: "settled", label: kind === "income" ? "Recebido" : "Pago" }]} />
-              <div className="space-y-2">
-                <Label htmlFor="entry-due">Vencimento</Label>
-                <Input id="entry-due" name="due" type="date" defaultValue={entry?.due_date ?? (status === "pending" ? entry?.date ?? defaultDate : "")} required={status === "pending"} />
-              </div>
-              {status === "settled" && (
-                <div className="space-y-2">
-                  <Label htmlFor="entry-settled">Data {kind === "income" ? "do recebimento" : "do pagamento"}</Label>
-                  <Input id="entry-settled" name="settled" type="date" defaultValue={entry?.settled_date ?? entry?.date ?? defaultDate} required />
-                </div>
-              )}
-            </>
-          )}
-        </fieldset>
-        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
+  const amountLabel=transfer?"Valor da transferência":kind==="income"?"Valor da receita":"Valor da despesa";
+  const amountError=error.startsWith("Informe um valor")?error:undefined;
+  const buttonLabel=editing?"Salvar alterações":transfer?(nature==="contribution"?"Registrar aporte":nature==="redemption"?"Registrar resgate":"Realizar transferência")
+    :kind==="income"?"Adicionar receita":"Adicionar despesa";
+  const dueField=<div className="space-y-2"><Label htmlFor="entry-due" required={status==="pending"}>Vencimento</Label>
+    <EntryText id="entry-due" draftKey="due" name="due" type="date" defaultValue={entry?.due_date??(status==="pending"?entry?.date??defaultDate:"")} required={status==="pending"} /></div>;
+  return <FinancialEntryFrame embedded={embedded} title={title} description="Informe o valor, a origem e a data da movimentação." saving={saving} onClose={onClose}>
+    <EntryForm onSubmit={submit}>
+      <fieldset disabled={saving} className="grid gap-4">
+        {!forcedKind&&<EntrySegment id="entry-kind" label="Tipo" value={kind}
+          options={editing?entryKinds.filter((row)=>(row.value==="transfer")===transfer):entryKinds} disabled={editing&&transfer}
+          onChange={(value)=>setKind(value as EntryKind)} />}
+        <EntryAmount id="entry-amount" name="amount" label={amountLabel} defaultValue={entry?.amount} error={amountError} />
+        <div className="space-y-2"><Label htmlFor="entry-description">Descrição</Label>
+          <EntryText draftKey="description" id="entry-description" name="description" defaultValue={entry?.description} placeholder={kind==="expense"?"Ex.: Mercado":kind==="income"?"Ex.: Salário":"Ex.: Reserva"} /></div>
+        {!transfer&&<EntryPicker id="entry-category" label="Categoria ou subcategoria" value={categoryId} onChange={setCategoryId} disabled={saving}
+          options={[{value:"none",label:"Sem categoria"},...availableCategories.map((row)=>categoryOption(row,categoryMap.get(row.parent_id??"")))]} />}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <EntryPicker id="entry-account" label={transfer?"Conta de origem":"Conta financeira"}
+            value={accountId} onChange={(value)=>{setAccountId(value);setSourcePosition("cash")}} disabled={saving}
+            options={[...(!transfer?[{value:"none",label:"Sem conta"}]:[]),...accountOptions(entry?.account_id)]} />
+          {transfer?<EntryPicker id="entry-destination" label="Conta de destino" value={destination}
+            onChange={(value)=>{setDestination(value);setDestinationPosition("cash")}} disabled={saving}
+            options={accountOptions(entry?.destination_account_id,true).filter((option)=>option.value!==accountId||accounts.find((item)=>item.id===accountId)?.investment_mode==="positions")} />:
+            <div className="space-y-2"><Label htmlFor="entry-date" required>Competência</Label>
+              <EntryText id="entry-date" draftKey="date" name="date" type="date" defaultValue={entry?.date??defaultDate} required /></div>}
         </div>
-      </form>
-    </EntryDialogFrame>
-  );
+        {configuration}
+        {transfer&&<div className="space-y-2"><Label htmlFor="entry-date" required>Data da transferência</Label>
+          <EntryText id="entry-date" draftKey="date" name="date" type="date" defaultValue={entry?.date??defaultDate} required /></div>}
+        {transfer&&accounts.find((item)=>item.id===accountId)?.investment_mode==="positions"&&
+          <EntryPicker id="entry-source-position" label="Posição de origem" value={sourcePosition} onChange={setSourcePosition} options={positionOptions(accountId)} />}
+        {transfer&&accounts.find((item)=>item.id===destination)?.investment_mode==="positions"&&
+          <EntryPicker id="entry-destination-position" label="Posição de destino" value={destinationPosition} onChange={setDestinationPosition} options={positionOptions(destination)} />}
+        {transfer&&nature!=="transfer"&&<EntrySection title={investmentLabels[nature]}>
+          {!goalEntry&&<EntrySegment id="transfer-status" label="Status" value={status} onChange={setStatus}
+            options={[{value:"pending",label:"Previsto"},{value:"settled",label:"Realizado"}]} />}
+        </EntrySection>}
+        {!transfer&&<EntrySection title="Liquidação">
+          <EntrySegment id="entry-status" label="Status" showLabel={false} value={status} onChange={setStatus}
+            options={[{value:"pending",label:"Pendente"},{value:"settled",label:kind==="income"?"Recebido":"Pago"}]} />
+          <p className="text-caption text-muted-foreground">{status==="pending"?"O valor aparece como previsão até a liquidação."
+            :kind==="income"?"O valor entra no saldo da conta vinculada.":"O valor sai do saldo da conta vinculada."}</p>
+          {status==="pending"?dueField:<div className="space-y-2">
+            <Label htmlFor="entry-settled" required>Data {kind==="income"?"do recebimento":"do pagamento"}</Label>
+            <EntryText id="entry-settled" draftKey="settled" name="settled" type="date" defaultValue={entry?.settled_date??entry?.date??defaultDate} required />
+          </div>}
+        </EntrySection>}
+        {goalEntry&&<GoalAllocationFields options={goalEntry} allocations={allocations} onChange={setAllocations} />}
+        <EntryOptions>
+          {status==="settled"&&!transfer&&dueField}
+          {kind==="expense"&&<EntryPicker id="entry-payment-method" label="Meio de pagamento" value={paymentMethod} onChange={setPaymentMethod}
+            options={[{value:"none",label:"Não informado"},...Object.entries(bankMethods).map(([value,label])=>({value,label}))]} />}
+          {transfer&&nature==="redemption"&&<>
+            <div className="space-y-2"><Label htmlFor="entry-fee">Taxas e impostos sobre o valor bruto (R$)</Label>
+              <EntryText id="entry-fee" draftKey="redemption-fee" name="fee" inputMode="decimal" defaultValue={entry?.fee??""} /></div>
+            <div className="space-y-2"><Label htmlFor="entry-return">Rendimento incluído no valor bruto (R$)</Label>
+              <EntryText id="entry-return" draftKey="redemption-return" name="return" inputMode="decimal" defaultValue={entry?.redemption_return??""} />
+              <p className="text-caption text-muted-foreground">Informe somente rendimento recebido neste resgate que ainda não foi registrado.</p></div>
+          </>}
+          {kind==="income"&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={investmentReturn} disabled={editing}
+            onChange={(event)=>setInvestmentReturn(event.target.checked)} /> Rendimento ou provento creditado</label>}
+          <EntryNotes id="entry-notes" defaultValue={entry?.notes} />
+        </EntryOptions>
+      </fieldset>
+      {error&&!amountError&&<div className="mt-3"><Notice tone="error">{error}</Notice></div>}
+      <EntryActions saving={saving} label={buttonLabel} />
+    </EntryForm>
+  </FinancialEntryFrame>;
 }

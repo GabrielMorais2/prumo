@@ -1,32 +1,25 @@
-﻿"use client";
+"use client";
 
 import { useState, type FormEvent } from "react";
-import { Briefcase, Car, CircleDollarSign, HeartPulse, House, ShoppingBag, Tag, Utensils } from "lucide-react";
+import { CategoryIcon, categoryIcons } from "@/components/CategoryIcon";
+export { CategoryIcon } from "@/components/CategoryIcon";
+import { EntryActions,EntryForm,EntryPicker,FinancialEntryFrame } from "@/components/FinancialEntryForm";
 import { Button } from "@/components/ui/button";
+import { brandColor } from "@/lib/appearance";
+import { Notice } from "@/components/ui/feedback";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FinanceSelect } from "@/components/FinanceSelect";
 import type { Category, Kind } from "@/lib/types";
 
-const icons = {
-  tag: { icon: Tag, label: "Etiqueta" },
-  home: { icon: House, label: "Casa" },
-  food: { icon: Utensils, label: "Alimentação" },
-  car: { icon: Car, label: "Transporte" },
-  shopping: { icon: ShoppingBag, label: "Compras" },
-  health: { icon: HeartPulse, label: "Saúde" },
-  work: { icon: Briefcase, label: "Trabalho" },
-  money: { icon: CircleDollarSign, label: "Dinheiro" },
-};
+const palette = [
+  ["Roxo", "bg-chart-1"], ["Verde-petróleo", "bg-chart-2"], ["Azul", "bg-chart-3"],
+  ["Vermelho", "bg-chart-4"], ["Laranja", "bg-chart-5"], ["Violeta", "bg-chart-6"],
+  ["Verde", "bg-chart-7"], ["Rosa", "bg-chart-8"], ["Marrom", "bg-chart-9"], ["Azul acinzentado", "bg-chart-10"],
+];
 
 export type CategoryWrite = Pick<Category, "name" | "kind" | "color" | "icon" | "parent_id">;
-
-export function CategoryIcon({ category }: { category: Category }) {
-  const Icon = icons[category.icon as keyof typeof icons]?.icon ?? Tag;
-  return <Icon aria-hidden className="size-4 shrink-0" style={{ color: category.color }} />;
-}
 
 function CategoryDialog({ category, categories, onClose, onSave }: {
   category?: Category;
@@ -37,6 +30,7 @@ function CategoryDialog({ category, categories, onClose, onSave }: {
   const [kind, setKind] = useState<Kind>(category?.kind ?? "expense");
   const [parent, setParent] = useState(category?.parent_id ?? "none");
   const [icon, setIcon] = useState(category?.icon ?? "tag");
+  const [color, setColor] = useState(category?.color ?? brandColor);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const hasChildren = categories.some((item) => item.parent_id === category?.id);
@@ -63,32 +57,38 @@ function CategoryDialog({ category, categories, onClose, onSave }: {
   }
 
   return (
-    <DialogContent onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }} onInteractOutside={(event) => event.preventDefault()}>
-      <DialogTitle className="font-semibold">{category ? "Editar categoria" : "Nova categoria"}</DialogTitle>
-      <DialogDescription className="sr-only">Personalize uma categoria ou subcategoria.</DialogDescription>
-      <form onSubmit={submit} className="mt-5 space-y-4">
+    <FinancialEntryFrame title={category ? "Editar categoria" : "Nova categoria"} description="Organize as categorias dos lançamentos." saving={saving} onClose={onClose}>
+      <EntryForm onSubmit={submit}><fieldset className="grid gap-4" disabled={saving}>
         <div className="space-y-2">
-          <Label htmlFor="category-name">Nome</Label>
+          <Label htmlFor="category-name" required>Nome</Label>
           <Input id="category-name" name="name" defaultValue={category?.name} required maxLength={80} disabled={saving} />
         </div>
-        <FinanceSelect id="category-kind" label="Tipo" value={kind} disabled={saving || hasChildren}
+        <EntryPicker id="category-kind" label="Tipo" value={kind} disabled={saving || hasChildren}
           onChange={(value) => { setKind(value as Kind); setParent("none"); }}
           options={[{ value: "expense", label: "Despesa" }, { value: "income", label: "Receita" }]} />
-        <FinanceSelect id="category-parent" label="Categoria principal" value={parent} onChange={setParent} disabled={saving || hasChildren}
+        <EntryPicker id="category-parent" label="Categoria principal" value={parent} onChange={setParent} disabled={saving || hasChildren}
           options={[{ value: "none", label: "Nenhuma" }, ...parents.map((item) => ({ value: item.id, label: item.name }))]} />
-        <FinanceSelect id="category-icon" label="Ícone" value={icon} onChange={setIcon} disabled={saving}
-          options={Object.entries(icons).map(([value, item]) => ({ value, label: item.label }))} />
+        <EntryPicker id="category-icon" label="Ícone" value={icon} onChange={setIcon} disabled={saving}
+          options={Object.entries(categoryIcons).map(([value, item]) => ({ value, label: item.label }))} />
         <div className="space-y-2">
           <Label htmlFor="category-color">Cor</Label>
-          <Input id="category-color" name="color" type="color" defaultValue={category?.color ?? "#a78bfa"} className="w-20" disabled={saving} />
+          <Input id="category-color" name="color" type="color" value={color} onChange={(event) => setColor(event.target.value)} className="w-20" disabled={saving} />
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Cores sugeridas">
+            {palette.map(([label, swatch]) => (
+              <button key={label} type="button" data-entry-change aria-label={label} title={label} disabled={saving}
+                className={`size-8 rounded-full border border-border hover:opacity-80 disabled:opacity-50 ${swatch}`}
+                onClick={(event) => {
+                  const rgb = getComputedStyle(event.currentTarget).backgroundColor.match(/\d+/g)?.slice(0, 3);
+                  if (rgb?.length === 3) { setColor("#" + rgb.map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")); }
+                }} />
+            ))}
+          </div>
         </div>
-        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
-          <Button disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
-        </div>
-      </form>
-    </DialogContent>
+        {error && <Notice tone="error">{error}</Notice>}
+        </fieldset>
+        <EntryActions saving={saving} label="Salvar categoria" />
+      </EntryForm>
+    </FinancialEntryFrame>
   );
 }
 
@@ -127,7 +127,7 @@ export default function CategoryManager({ categories, save, archive }: {
       </Dialog>
       <div className="grid gap-4 xl:grid-cols-2">
         {(["expense", "income"] as const).map((kind) => (
-          <Card key={kind} className="rounded-2xl border-border p-5">
+          <Card key={kind} className="rounded-card border-border p-5">
             <h2 className="mb-3 font-semibold">{kind === "expense" ? "Despesas" : "Receitas"}</h2>
             {categories.filter((category) => category.kind === kind && !category.parent_id).map((root) => (
               <div key={root.id}>

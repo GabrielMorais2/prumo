@@ -3,36 +3,229 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    color-scheme: dark;
-    --background: 240 11% 11%;
-    --foreground: 253 60% 97%;
-    --card: 240 11% 16%;
-    --card-foreground: var(--foreground);
-    --popover: 240 11% 20%;
-    --popover-foreground: var(--foreground);
-    --primary: 257 71% 57%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 11% 20%;
-    --secondary-foreground: var(--foreground);
-    --muted: var(--secondary);
-    --muted-foreground: 248 12% 75%;
-    --accent: var(--secondary);
-    --accent-foreground: var(--foreground);
-    --destructive: 345 62% 42%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 240 10% 28%;
-    --input: var(--border);
-    --ring: 255 100% 83%;
-    --radius: 0.75rem;
-  }
-
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    @apply bg-background font-sans text-body text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
   }
 
-  :focus-visible {
-    @apply outline outline-2 outline-offset-2 outline-lavender;
+  h1, h2, h3, h4 {
+    @apply font-display font-semibold;
+    text-wrap: pretty;
   }
+
+  h1 { @apply text-page; }
+  h2 { @apply text-section; }
+  h3, h4 { @apply text-card-title; }
+
+  :where(button, a, input, textarea, summary, [tabindex]):focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-ring;
+  }
+
+  input[type="number"], input[inputmode="decimal"], time, progress, meter {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(input[type="checkbox"], input[type="radio"]) {
+    @apply size-4 shrink-0 align-middle accent-action;
+  }
+}
+
+@layer components {
+  .app-shell {
+    --sidebar-width: var(--sidebar-wide);
+  }
+
+  .app-shell[data-collapsed="true"] {
+    --sidebar-width: var(--sidebar-narrow);
+  }
+
+  @screen lg {
+    .app-shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+      transition: grid-template-columns var(--duration-sidebar) ease;
+    }
+  }
+
+  .dialog-overlay {
+    background: rgb(var(--overlay) / var(--overlay-opacity));
+    animation: fade-in var(--duration-dialog) ease-out;
+  }
+
+  .dialog-content {
+    animation: fade-in var(--duration-dialog) ease-out;
+  }
+
+  .floating-content {
+    animation: fade-in var(--duration-quick) ease-out;
+  }
+
+  .field-control {
+    @apply w-full min-w-0 rounded-control border border-input bg-input-background px-3 text-foreground
+      placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
+      disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-text-disabled;
+    transition: border-color var(--duration-quick), box-shadow var(--duration-quick), background-color var(--duration-quick);
+  }
+
+  .field-control[aria-invalid="true"] {
+    @apply border-expense focus-visible:ring-expense;
+  }
+
+  .financial-table {
+    @apply w-full text-left text-body;
+  }
+
+  .financial-table thead {
+    @apply bg-surface-secondary text-label text-text-secondary;
+  }
+
+  .financial-table tbody tr {
+    @apply border-t border-divider transition-colors hover:bg-surface-hover;
+    transition-duration: var(--duration-quick);
+  }
+
+  .financial-table [data-numeric] {
+    @apply text-right tabular-nums;
+  }
+
+  .chart-track {
+    @apply bg-surface-secondary stroke-divider;
+  }
+
+  .chart-bar {
+    @apply rounded-t bg-primary;
+    transition: height var(--duration-chart) ease, width var(--duration-chart) ease;
+  }
+
+  .chart-readout {
+    @apply rounded-control border border-divider bg-surface-secondary px-3 py-2 text-caption text-text-secondary;
+  }
+}
+
+@media (max-width: 639px) {
+  .financial-table, .financial-table tbody { display: block; }
+  .financial-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .financial-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  .financial-table td {
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .financial-table [data-primary] { grid-column: 1 / -1; }
+  .financial-table [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: rgb(var(--muted-foreground));
+    font-size: var(--text-caption);
+    font-weight: 500;
+    margin-bottom: var(--space-1);
+  }
+  .financial-table [data-numeric] { text-align: left; }
+  .financial-table [data-actions] { grid-column: 1 / -1; }
+  .financial-table [data-actions]:empty { display: none; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The entry surface contains its own scroll area and keeps the actions in reach. */
+.entry-dialog {
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: min(94dvh, 52rem);
+  border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
+  overflow: hidden;
+}
+.entry-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: 1rem 1rem .75rem;
+  border-bottom: 1px solid rgb(var(--divider));
+}
+.entry-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-bottom: 5rem; }
+.entry-top { padding: 1rem 1rem 0; }
+.entry-form { margin: 0; padding: 1rem 1rem 0; animation: fade-in 180ms ease-out; }
+.entry-form > fieldset { min-width: 0; }
+.entry-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin: 1rem -1rem 0;
+  padding: .75rem 1rem max(.75rem, env(safe-area-inset-bottom));
+  border-top: 1px solid rgb(var(--divider));
+  background: rgb(var(--surface));
+}
+.entry-options { border: 1px solid rgb(var(--divider)); border-radius: var(--radius-control); }
+.entry-options summary { display: flex; min-height: 2.75rem; align-items: center; gap: .55rem; padding: .5rem .8rem; cursor: pointer; font-size: .875rem; font-weight: 500; }
+.entry-options summary::-webkit-details-marker { display: none; }
+.entry-options summary svg { transition: transform 180ms ease; }
+.entry-options[open] summary svg { transform: rotate(90deg); }
+.entry-options[open] > .entry-options-body { animation: fade-in 180ms ease-out; }
+.entry-options-body { display: grid; gap: .9rem; padding: .25rem .85rem .9rem; }
+.entry-section { display: grid; gap: .85rem; border-radius: var(--radius-card); padding: .9rem; background: rgb(var(--surface-secondary)); }
+.entry-currency { padding: .9rem 1rem 1rem; text-align: center; border-radius: var(--radius-card); background: rgb(var(--surface-secondary)); }
+.entry-currency-control { display: flex; align-items: baseline; justify-content: center; gap: .55rem; margin: .3rem auto 0; width: fit-content; max-width: 100%; padding: 0 .4rem; border-radius: var(--radius-control); }
+.entry-currency-control[data-invalid="true"] { outline: 1px solid rgb(var(--expense-foreground)); }
+.entry-currency-control:focus-within { outline: 1px solid rgb(var(--primary) / .55); }
+.entry-currency-control > span { color: rgb(var(--muted-foreground)); font-size: .875rem; }
+.entry-currency-control input { field-sizing: content; width: min(100%, 17ch); min-width: 4ch; max-width: 100%; border: 0; background: transparent; color: rgb(var(--foreground)); outline: none; font-size: clamp(1.85rem, 6vw, 2.5rem); line-height: 1.32; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.entry-currency-control[data-long="true"] input { font-size: clamp(1.25rem, 4.8vw, 1.85rem); }
+@supports (field-sizing: content) { .entry-currency-control input { width: auto; max-width: min(17ch, 70vw); } }
+.entry-segment-group { min-width: 0; }
+.entry-segment-group legend { margin-bottom: .4rem; }
+.entry-segment { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: .2rem; padding: .25rem; border-radius: var(--radius-control); background: rgb(var(--surface-secondary)); }
+.entry-segment-option { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .35rem; min-height: 2.75rem; height: 100%; padding: .3rem .2rem; border: 1px solid transparent; border-radius: var(--radius-control); color: rgb(var(--muted-foreground)); text-align: center; font-size: .8125rem; font-weight: 500; cursor: pointer; transition: background-color 180ms, color 180ms, border-color 180ms; }
+.entry-segment-option:hover { background: rgb(var(--surface-hover)); }
+.peer:checked + .entry-segment-option { border-color: rgb(var(--primary) / .27); background: rgb(var(--surface)); color: rgb(var(--primary-ink)); }
+.peer:checked + [data-tone="expense"] { color: rgb(var(--expense-foreground)); }
+.peer:checked + [data-tone="income"] { color: rgb(var(--income-foreground)); }
+.peer:checked + [data-tone="transfer"] { color: rgb(var(--transfer-foreground)); }
+.peer:focus-visible + .entry-segment-option { outline: 2px solid rgb(var(--primary)); outline-offset: -2px; }
+.peer:disabled + .entry-segment-option { cursor: default; opacity: .65; }
+.entry-picker-row { display: flex; align-items: center; width: 100%; gap: .65rem; padding: .55rem .65rem; border-radius: var(--radius-control); text-align: left; font-size: .875rem; }
+.entry-picker-row:hover, .entry-picker-row[aria-pressed="true"] { background: rgb(var(--primary-subtle)); }
+@media (max-width: 639px) {
+  .entry-form .field-control { font-size: 1rem; }
+}
+@media (min-width: 640px) {
+  .entry-dialog { inset: 50% auto auto 50%; transform: translate(-50%,-50%); width: min(100% - 2rem, 39rem); max-height: min(90dvh, 54rem); border-radius: var(--radius-dialog); }
+  .entry-header { padding: 1.25rem 1.5rem 1rem; }
+  .entry-top { padding-inline: 1.5rem; }
+  .entry-form { padding-inline: 1.5rem; }
+  .entry-actions { margin-inline: -1.5rem; padding-inline: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-options summary svg, .entry-segment-option { transition: none; }
+  .entry-form, .entry-options[open] > .entry-options-body { animation: none; }
 }

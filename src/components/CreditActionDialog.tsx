@@ -1,11 +1,13 @@
-﻿"use client";
+"use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { FinanceSelect } from "@/components/FinanceSelect";
-import { Button } from "@/components/ui/button";
-import { EntryDialogFrame } from "@/components/EntryDialogFrame";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+
+import { Notice } from "@/components/ui/feedback";
+import { EntryActions,EntryAmount,EntryForm,EntryNotes,EntryOptions,EntryPicker,EntrySection,EntryText,FinancialEntryFrame,accountOption,categoryOption,useEntryDraft } from "@/components/FinancialEntryForm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useConfirmation } from "@/components/ui/confirm-dialog";
+import { brandColor } from "@/lib/appearance";
 import { cents, decimalInput } from "@/lib/money";
 import { type CreditCard, type CreditPurchase, type Invoice } from "@/lib/credit";
 import { supabase } from "@/lib/supabase";
@@ -20,18 +22,20 @@ export type CreditAction =
 
 const titles = { card: "Cartão de crédito", purchase: "Nova compra", pay: "Pagar fatura", move: "Alterar fatura da compra", refund: "Estornar compra" };
 
-export default function CreditActionDialog({ action, accounts, categories, today, onClose, onSaved, embedded, onBusy, defaultAccountId }: {
+export default function CreditActionDialog({ action, accounts, categories, today, onClose, onSaved, embedded, onBusy, defaultAccountId, configuration }: {
   action: CreditAction;
   accounts: Account[];
   categories: Category[];
   today: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (id?:string) => void;
   embedded?: boolean;
+  configuration?:ReactNode;
   onBusy?: (busy: boolean) => void;
   defaultAccountId?: string | null;
 }) {
-  const [selection, setSelection] = useState(action.type === "pay" && accounts.some((a) => a.id === defaultAccountId && !a.archived_at) ? defaultAccountId! : "none");
+  const [selection, setSelection] = useEntryDraft("category:expense",action.type === "pay" && accounts.some((a) => a.id === defaultAccountId && !a.archived_at) ? defaultAccountId! : "none");
+  const confirm = useConfirmation();
   const [payingAccount, setPayingAccount] = useState(action.type === "card" ? action.card?.payment_account_id ?? "none" : "none");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -61,7 +65,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
       setError("Selecione a conta pagadora.");
       return;
     }
-    if (action.type === "refund" && !window.confirm("Confirmar o estorno e a alteração no saldo da fatura?")) return;
+    if (action.type === "refund" && !await confirm({ title: "Confirmar estorno?", description: "O estorno atualiza o saldo da fatura." })) return;
 
     setSaving(true);
     onBusy?.(true);
@@ -103,7 +107,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
       if (response.error) {
         setError(["22023", "42501", "23505"].includes(response.error.code) ? response.error.message : "Não foi possível salvar. Confira os dados e tente novamente.");
       } else {
-        onSaved();
+        onSaved(id);
       }
     } catch {
       setError("Não foi possível confirmar a operação. Tente novamente.");
@@ -113,71 +117,64 @@ export default function CreditActionDialog({ action, accounts, categories, today
     }
   }
 
-  return (
-    <EntryDialogFrame embedded={embedded} saving={saving} title={isCard ? (action.card ? "Editar cartão" : "Novo cartão") : titles[action.type]}
-      description="Informe os dados da operação do cartão.">
-      <form className="mt-5 space-y-4" onSubmit={submit}>
-        <fieldset disabled={saving} className="space-y-4">
-          {action.type === "card" && (
-            <>
-              <Field name="name" label="Nome" defaultValue={action.card?.name} required maxLength={80} />
-              <Field name="institution" label="Instituição" defaultValue={action.card?.institution ?? ""} maxLength={80} />
-              <FinanceSelect id="credit-default-account" label="Conta para pagamento" value={payingAccount} onChange={setPayingAccount}
-                options={[{ value: "none", label: "Sem conta padrão" }, ...accounts.filter((account) => !account.archived_at || account.id === payingAccount).map((account) => ({
-                  value: account.id, label: account.name,
-                }))]} />
-              <Field name="last-four" label="Últimos 4 dígitos (opcional)" defaultValue={action.card?.last_four ?? ""} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} />
-              <Field name="color" label="Cor" type="color" defaultValue={action.card?.color ?? "#7044df"} className="w-20" />
-              <div className="grid grid-cols-2 gap-3">
-                <Field name="closing" label="Dia de fechamento" type="number" min={1} max={31} defaultValue={action.card?.closing_day ?? 20} required />
-                <Field name="due" label="Dia de vencimento" type="number" min={1} max={31} defaultValue={action.card?.due_day ?? 5} required />
-              </div>
-            </>
-          )}
-          {action.type === "purchase" && (
-            <>
-              <Field name="description" label="Descrição" required maxLength={160} />
-              <Field name="notes" label="Observações" maxLength={2000} />
-              <FinanceSelect id="credit-category" label="Categoria" value={selection} onChange={setSelection} disabled={saving}
-                options={[{ value: "none", label: "Sem categoria" }, ...expenseCategories.map((item) => ({
-                  value: item.id,
-                  label: item.parent_id ? `${categories.find((parent) => parent.id === item.parent_id)?.name} / ${item.name}` : item.name,
-                }))]} />
-            </>
-          )}
-          {action.type === "pay" && (
-            <FinanceSelect id="credit-account" label="Conta pagadora" value={selection} onChange={setSelection} disabled={saving}
-              options={[{ value: "none", label: "Selecione uma conta" }, ...accounts.filter((account) => !account.archived_at).map((account) => ({
-                value: account.id, label: account.name,
-              }))]} />
-          )}
-          {action.type !== "move" && (
-            <Field name="amount" label={isCard ? "Limite total (R$)" : "Valor (R$)"} inputMode="decimal" required
-              defaultValue={isCard ? action.card?.credit_limit : cover} />
-          )}
-          {!isCard && action.type !== "move" && (
-            <Field name="date" label={action.type === "purchase" ? "Data da compra" : action.type === "pay" ? "Data do pagamento" : "Data do estorno"}
-              type="date" required defaultValue={today} max={action.type === "purchase" ? undefined : today} />
-          )}
-          {(action.type === "purchase" || action.type === "move") && (
-            <Field name="cycle" label={action.type === "move" ? "Mês de fechamento da nova fatura" : "Mês de fechamento (opcional)"}
-              type="month" required={action.type === "move"} defaultValue={action.type === "move" ? action.invoice.cycle_month.slice(0, 7) : ""} />
-          )}
-        </fieldset>
-        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
-        </div>
-      </form>
-    </EntryDialogFrame>
-  );
+  const amountError=error.startsWith("Informe um valor")?error:undefined;
+  const buttonLabel=action.type==="purchase"?"Adicionar despesa":action.type==="pay"?"Pagar fatura":action.type==="refund"?"Registrar estorno":
+    isCard&&!action.card?"Adicionar cartão":"Salvar alterações";
+
+  return <FinancialEntryFrame embedded={embedded} saving={saving} onClose={onClose}
+    title={isCard?(action.card?"Editar cartão":"Novo cartão"):titles[action.type]}
+    description={action.type==="purchase"?`Compra em ${action.card.name}.`:"Informe os dados da operação do cartão."}>
+    <EntryForm onSubmit={submit}>
+      <fieldset disabled={saving} className="grid gap-4">
+        {action.type!=="move"&&<EntryAmount id="credit-amount" name="amount"
+          label={isCard?"Limite total do cartão":action.type==="purchase"?"Valor da compra":action.type==="pay"?"Valor do pagamento":"Valor do estorno"}
+          defaultValue={isCard?action.card?.credit_limit:cover} error={amountError} />}
+        {isCard&&<>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field name="name" label="Nome" defaultValue={action.card?.name} required maxLength={80} />
+            <Field name="institution" label="Instituição" defaultValue={action.card?.institution??""} maxLength={80} />
+          </div>
+          <EntryPicker id="credit-default-account" label="Conta para pagamento" value={payingAccount} onChange={setPayingAccount}
+            options={[{value:"none",label:"Sem conta padrão"},...accounts.filter((row)=>!row.archived_at||row.id===payingAccount).map(accountOption)]} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field name="closing" label="Dia de fechamento" type="number" min={1} max={31} defaultValue={action.card?.closing_day??20} required />
+            <Field name="due" label="Dia de vencimento" type="number" min={1} max={31} defaultValue={action.card?.due_day??5} required />
+          </div>
+          <EntryOptions><Field name="last-four" label="Últimos 4 dígitos" defaultValue={action.card?.last_four??""} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} />
+            <Field name="color" label="Cor" type="color" defaultValue={action.card?.color??brandColor} className="w-20" /></EntryOptions>
+        </>}
+        {action.type==="purchase"&&<>
+          <div className="space-y-2"><Label htmlFor="credit-description" required>Descrição</Label>
+            <EntryText draftKey="description" id="credit-description" name="description" required maxLength={160} placeholder="Ex.: Supermercado" /></div>
+          <EntryPicker id="credit-category" label="Categoria ou subcategoria" value={selection} onChange={setSelection} disabled={saving}
+            options={[{value:"none",label:"Sem categoria"},...expenseCategories.map((row)=>categoryOption(row,categories.find((parent)=>parent.id===row.parent_id)))]} />
+          {!embedded&&<p className="text-sm text-muted-foreground">{action.card.name}</p>}
+        </>}
+        {configuration}
+        {action.type==="pay"&&<EntryPicker id="credit-account" label="Conta pagadora" value={selection} onChange={setSelection} disabled={saving}
+          options={[{value:"none",label:"Selecione uma conta"},...accounts.filter((row)=>!row.archived_at).map(accountOption)]} />}
+        {!isCard&&action.type!=="move"&&<div className="space-y-2">
+          <Label htmlFor="credit-date" required>{action.type==="purchase"?"Data da compra":action.type==="pay"?"Data do pagamento":"Data do estorno"}</Label>
+          <EntryText draftKey="date" id="credit-date" name="date" type="date" required defaultValue={today} max={action.type==="purchase"?undefined:today} />
+        </div>}
+        {action.type==="purchase"&&<EntryOptions>
+          <EntrySection title="Fatura"><div className="space-y-2"><Label htmlFor="credit-cycle">Mês de fechamento</Label>
+            <EntryText draftKey="credit-cycle" id="credit-cycle" name="cycle" type="month" />
+            <p className="text-caption text-muted-foreground">Sem mês informado, a fatura é definida pela data da compra e pelo fechamento do cartão.</p></div></EntrySection>
+          <EntryNotes id="credit-notes" />
+        </EntryOptions>}
+        {action.type==="move"&&<Field name="cycle" label="Mês de fechamento da nova fatura" type="month" required defaultValue={action.invoice.cycle_month.slice(0,7)} />}
+      </fieldset>
+      {error&&!amountError&&<div className="mt-3"><Notice tone="error">{error}</Notice></div>}
+      <EntryActions saving={saving} label={buttonLabel} />
+    </EntryForm>
+  </FinancialEntryFrame>;
 }
 
 function Field({ label, name, ...input }: React.ComponentProps<typeof Input> & { label: string; name: string }) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={`credit-${name}`}>{label}</Label>
+      <Label htmlFor={`credit-${name}`} required={input.required}>{label}</Label>
       <Input id={`credit-${name}`} name={name} {...input} />
     </div>
   );

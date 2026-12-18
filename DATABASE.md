@@ -1,4 +1,4 @@
-﻿# Banco de dados e implantação
+# Banco de dados e implantação
 
 Em banco novo, aplique [schema.sql](supabase/schema.sql) e depois as
 migrations abaixo. Em banco existente, execute somente as pendentes e
@@ -33,3 +33,50 @@ A confirmação registra a compra pelo serviço de cartão. As bancárias
 reutilizam a tabela de transações, com edição pelo fluxo de recorrência.
 Ignorar e cancelar preservam a posição da ocorrência e retiram o lançamento
 dos cálculos. Valores monetários usam `numeric(12,2)` no banco.
+
+## Etapa 06 — Investimentos
+
+Depois das migrations 001–004, aplique [005 — Investimentos](supabase/migrations/202611270001_investments.sql), identificada pela versão `202611270001`. Em um projeto remoto já vinculado, use `supabase db push`. Se usar o SQL Editor, execute o arquivo completo uma vez no ambiente desejado, antes de publicar o frontend. Em instalações novas com o esquema legado, siga primeiro a sequência anterior. Use o ambiente de homologação para conferir carteiras e operações migradas.
+
+| Entidade | Função |
+| --- | --- |
+| `accounts`, `investment_positions` | Carteira no cadastro de contas, caixa e posições opcionais vinculadas ao proprietário |
+| `transfers` | Fonte das pernas, classificação, taxa, rendimento incluído, status, cancelamento lógico e dados de idempotência |
+| `investment_valuations` | Valores observados, saldo anterior e diferença patrimonial por escopo |
+| `investment_goals` | Configurações mensais efetivas, tipo de meta e categorias elegíveis |
+| `recurring_rules`, `recurring_occurrences` | Destino da série e transferência associada à confirmação |
+| `finance_cash_effects`, `finance_scope_balances`, `finance_balances` | Efeitos de caixa, posição e total da conta |
+| `financial_entries`, `investment_monthly`, `investment_history`, `finance_recognized_obligations` | Leitura unificada, metas e fluxos mensais, histórico observado e obrigações atuais |
+
+As novas tabelas aplicam RLS e GRANTs explícitos. FKs de posições, carteiras e transferências incluem o proprietário. A seleção de categorias da meta é validada contra as categorias de receita do usuário. As RPCs de escrita verificam a sessão, usam chaves de requisição e serializam gravações de investimento por proprietário. Editar ou cancelar uma transferência afeta ambas as pernas dentro da mesma transação. A versão lida pela interface protege contra alterações concorrentes. Taxas e rendimentos incluídos são linhas derivadas da transferência, sem registros de caixa extras.
+
+Para carteiras antigas sem data de saldo inicial, o gráfico passa a incluir a carteira a partir de uma referência explícita ou da primeira avaliação. A migration mantém as contas, transferências e datas já registradas.
+
+## Etapa 07 — Metas financeiras
+
+Aplique [006 — Metas financeiras](supabase/migrations/202611270002_financial_goals.sql), versão `202611270002`, após `202611270001` e antes de publicar o frontend. Execute `supabase db push` em um projeto já vinculado ou execute a migration completa uma vez no SQL Editor. A migration acrescenta tabelas e gatilhos e preserva o histórico existente.
+
+| Entidade | Função |
+| --- | --- |
+| `financial_goals` | Cadastro, parâmetros de planejamento, conta preferida, status e reserva de emergência |
+| `financial_goal_events` | Histórico imutável de reservas, liberações, usos e realocações, com vínculos por proprietário |
+| `financial_goal_series` | Destinação fixa por ocorrência de um aporte recorrente |
+| `financial_goal_requests` | Identidade idempotente da operação e dados originais da requisição |
+| `financial_goal_sources` | Reservas ativas agregadas por meta, conta e transferência de origem |
+| `financial_goal_availability`, `financial_goal_funding`, `financial_goal_expenses` | Leituras autenticadas de disponibilidade, transferências e despesas vinculáveis |
+
+As tabelas têm RLS, GRANTs explícitos e chaves estrangeiras compostas. As gravações passam por `financial_goal_mutate` e `financial_goal_transfer`, que verificam `auth.uid()`, serializam pelo bloqueio de investimento do proprietário e gravam as operações em uma única transação. A confirmação de uma ocorrência usa `recurring_post`; o gatilho vincula as metas quando a transferência é efetivada. Operações virtuais ficam fora de `financial_entries` e dos efeitos de caixa. A finalidade aparece nas transações por meio das referências às transferências, despesas e compras existentes.
+
+## Etapa 08 — Orçamento mensal
+
+Aplique [007 — Orçamento mensal](supabase/migrations/202611270003_monthly_budgets.sql), versão `202611270003`, após `202611270002` e antes de publicar o frontend. Use `supabase db push` no projeto já vinculado ou execute a migration completa uma vez no SQL Editor.
+
+- `monthly_budget_limits` armazena os limites por proprietário, competência e categoria opcional. Uma linha recorrente inicia uma vigência. Uma linha avulsa altera o mês. Uma linha com valor e modo nulos representa uma exclusão. Uma chave com nulos equivalentes também protege o escopo geral.
+- A tabela usa RLS, privilégios de leitura explícitos e vínculo composto com categorias de despesa. A RPC `budget_manage` valida o usuário e as categorias de receita e serializa a edição, cópia e réplica por proprietário.
+- `budget_limits` resolve a configuração vigente. `budget_month` retorna receitas elegíveis e gastos por categoria com valores decimais em texto. `budget_entry_alerts` consulta os excessos nas competências e categorias afetadas por um lançamento. Todas as leituras financeiras reutilizam `financial_entries`.
+
+## Etapa 10 — Leituras financeiras
+
+Aplique [008 — Relatórios financeiros](supabase/migrations/202611270004_financial_reports.sql), versão `202611270004`, após `202611270003` e antes de publicar o frontend. Use `supabase db push` no projeto vinculado ou execute a migration completa no SQL Editor.
+
+A migration cria `finance_report`, `finance_wealth_history`, `finance_report_budgets` e `finance_report_commitments`. São consultas com segurança de invocador e permissões explícitas para `authenticated`. Elas reutilizam views e RPCs financeiras já protegidas por RLS. As agregações de movimentações aceitam até 366 dias. As previsões consultam os vencimentos dos próximos 12 meses. As consultas transportam dinheiro como texto decimal e não persistem resultados de gráficos.

@@ -1,6 +1,6 @@
-﻿import { readPages } from "@/lib/credit";
+import { readPages } from "@/lib/credit";
 import { supabase } from "@/lib/supabase";
-import type { Kind } from "@/lib/types";
+import type { EntryKind } from "@/lib/types";
 
 export const frequencies = {
   weekly: "Semanal", fortnightly: "Quinzenal", monthly: "Mensal", bimonthly: "Bimestral",
@@ -11,8 +11,9 @@ export const occurrenceStates = { scheduled: "Prevista", posted: "Efetivada", sk
 
 export type Series = {
   id: string;
-  kind: Kind;
+  kind: EntryKind;
   account_id: string | null;
+  destination_account_id: string | null;
   card_id: string | null;
   frequency: keyof typeof frequencies;
   repeat_every: number;
@@ -29,10 +30,11 @@ export type Series = {
 };
 
 export type Occurrence = {
-  id: string; rule_id: string; kind: Kind; position: number; due_on: string; description: string; amount: string;
+  id: string; rule_id: string; kind: EntryKind; position: number; due_on: string; description: string; amount: string;
   category_id: string | null; notes: string; state: keyof typeof occurrenceStates; card_id: string | null;
   invoice_id: string | null; purchase_id: string | null; transaction_id: string | null; settled_date: string | null;
   charged_on: string | null; cycle_month: string | null; invoice_due: string | null; account_id: string | null;
+  destination_account_id: string | null; transfer_id: string | null;
 };
 
 export async function loadRecurrences(horizon: string) {

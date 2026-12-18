@@ -1,69 +1,75 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import CreditActionDialog from "@/components/CreditActionDialog";
 import InstallmentDialog from "@/components/InstallmentDialog";
 import NewTransactionDialog from "@/components/NewTransactionDialog";
 import RecurrenceDialog from "@/components/RecurrenceDialog";
-import { FinanceSelect } from "@/components/FinanceSelect";
-import { Button } from "@/components/ui/button";
-import { DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { EntryDraftProvider,EntryForm,EntryActions,EntryPicker,EntrySegment,FinancialEntryFrame,cardOption,entryKinds,entryModes,entrySources } from "@/components/FinancialEntryForm";
+import { Notice } from "@/components/ui/feedback";
+import { currentCycle } from "@/lib/credit";
+import type { BudgetEntry } from "@/lib/budgets";
+import type { GoalEntryOptions } from "@/lib/financial-goals";
+import type { Position } from "@/lib/investments";
 import type { CreditCard, Invoice } from "@/lib/credit";
 import type { Account, Category, EntryKind, TransactionWrite } from "@/lib/types";
 
 export type EntryMode = "single" | "installment" | "recurring";
-export type EntryPreset = { cardId?: string; mode?: EntryMode };
-const kinds = [{ value:"expense",label:"Despesa" },{ value:"income",label:"Receita" },{ value:"transfer",label:"Transferência" }];
-const modes = [{ value:"single",label:"Único" },{ value:"installment",label:"Parcelado" },{ value:"recurring",label:"Recorrente" }];
+export type EntryPreset = { cardId?: string; mode?: EntryMode; kind?: EntryKind; sourceId?: string; destinationId?: string; investmentReturn?: boolean; goalEntry?: GoalEntryOptions };
 
-export default function GlobalEntryDialog({ preset, cards, invoices, accounts, categories, today, defaultDate, onClose, saveBank, onSaved }: {
+export default function GlobalEntryDialog({ preset, cards, invoices, accounts, positions, categories, balances, today, defaultDate, onClose, saveBank, onSaved }: {
   preset: EntryPreset;
-  cards: CreditCard[]; invoices: Invoice[]; accounts: Account[]; categories: Category[];
+  cards: CreditCard[]; invoices: Invoice[]; accounts: Account[]; positions: Position[]; categories: Category[]; balances?:{account_id:string;accumulated:string}[];
   today: string; defaultDate:string; onClose:()=>void;
-  saveBank:(entry:TransactionWrite)=>Promise<void>; onSaved:(mode:EntryMode,id?:string)=>void;
+  saveBank:(entry:TransactionWrite)=>Promise<string|undefined>; onSaved:(mode:EntryMode,id?:string,budgetEntry?:BudgetEntry)=>void;
 }) {
-  const [kind,setKind]=useState<EntryKind>("expense");
+  const [kind,setKind]=useState<EntryKind>(preset.kind ?? "expense");
   const [mode,setMode]=useState<EntryMode>(preset.mode??"single");
   const [source,setSource]=useState(preset.cardId?"card":"bank");
   const [cardId,setCardId]=useState(preset.cardId??cards.find((item)=>!item.archived_at)?.id??"");
   const [busy,setBusy]=useState(false);
   const credit=kind==="expense" && source==="card";
   const selectedCard=credit?cards.find((item)=>item.id===cardId&&!item.archived_at):undefined;
-  const common={accounts,categories,onClose,embedded:true,onBusy:setBusy};
+  function restore(id:string){
+    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>(`#${id} input:checked`)?.focus({preventScroll:true}));
+  }
+  const configuration=<div className="grid gap-3">
+    {kind==="expense"&&<EntrySegment id="global-source" label="Forma de pagamento" value={source} disabled={busy}
+      options={entrySources} onChange={(value)=>{setSource(value);restore("global-source")}} />}
+    {credit&&<EntryPicker id="global-card" label="Cartão da compra" value={cardId} disabled={busy}
+      onChange={(value)=>{setCardId(value);requestAnimationFrame(()=>document.getElementById("global-card")?.focus({preventScroll:true}))}}
+      options={cards.filter((item)=>!item.archived_at).map((item)=>cardOption(item,
+        invoices.find((invoice)=>invoice.card_id===item.id&&invoice.cycle_month===currentCycle(item,today,invoices))))} />}
+    <EntrySegment id="global-mode" label="Frequência do lançamento" value={mode} disabled={busy||Boolean(preset.goalEntry)}
+      options={entryModes.filter((item)=>kind==="expense"||item.value!=="installment")}
+      onChange={(value)=>{setMode(value as EntryMode);restore("global-mode")}} />
+  </div>;
+  const common={accounts,categories,onClose,embedded:true,onBusy:setBusy,configuration};
   const formKey=`${kind}:${mode}:${credit?cardId:"bank"}`;
 
-  return (
-    <DialogContent className="max-w-lg" onEscapeKeyDown={(event)=>{if(busy)event.preventDefault();}} onInteractOutside={(event)=>event.preventDefault()}>
-      <DialogTitle className="text-lg font-semibold">Novo lançamento</DialogTitle>
-      <DialogDescription className="sr-only">Selecione o tipo, a forma de pagamento e a frequência do lançamento.</DialogDescription>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <FinanceSelect id="global-kind" label="Tipo" value={kind} disabled={busy} options={kinds}
-          onChange={(value)=>{
-            setKind(value as EntryKind);
-            if(value!=="expense")setSource("bank");
-            if(value==="transfer"||(value==="income"&&mode==="installment"))setMode("single");
-          }} />
-        {kind==="expense"&&<FinanceSelect id="global-source" label="Forma de pagamento" value={source} disabled={busy} onChange={setSource}
-          options={[{value:"bank",label:"Conta financeira"},{value:"card",label:"Cartão de crédito"}]}/>}
-        {kind!=="transfer"&&<FinanceSelect id="global-mode" label="Lançamento" value={mode} disabled={busy}
-          onChange={(value)=>setMode(value as EntryMode)} options={modes.filter((item)=>kind==="expense"||item.value!=="installment")}/>}
-        {credit&&<FinanceSelect id="global-card" label="Cartão" value={cardId} disabled={busy} onChange={setCardId}
-          options={cards.filter((item)=>!item.archived_at).map((item)=>({value:item.id,label:item.name}))}/>}
-      </div>
+  return <EntryDraftProvider balances={balances}>
+    <FinancialEntryFrame saving={busy} onClose={onClose} title="Novo lançamento" description="Registre uma movimentação nas suas finanças."
+      header={<EntrySegment id="global-kind" label="Tipo de movimentação" value={kind} options={entryKinds} showLabel={false}
+        disabled={busy||Boolean(preset.goalEntry)} onChange={(value)=>{
+          setKind(value as EntryKind);
+          if(value!=="expense"&&mode==="installment")setMode("single");
+        }} />}>
       {credit&&!selectedCard ? (
-        <div className="mt-4 space-y-3"><p className="text-sm text-muted-foreground">Cadastre um cartão ativo para lançar compras.</p>
-          <Button variant="outline" onClick={onClose}>Fechar</Button></div>
+        <EntryForm onSubmit={(event)=>event.preventDefault()}>
+          {configuration}<Notice>Cadastre um cartão ativo para lançar compras.</Notice>
+          <EntryActions saving={false} label="Adicionar despesa" submitDisabled />
+        </EntryForm>
       ) : mode==="installment" ? (
         <InstallmentDialog key={formKey} {...common} action={{type:"create",cardId:selectedCard?.id}} cards={cards} invoices={invoices}
-          today={today} onSaved={(id)=>onSaved("installment",id)}/>
-      ) : mode==="recurring"&&kind!=="transfer" ? (
-        <RecurrenceDialog key={formKey} {...common} action={{type:"create",kind,cardId:selectedCard?.id}} today={today} onSaved={()=>onSaved("recurring")}/>
+          today={today} onSaved={(id)=>onSaved("installment",id,{id,source:"installment"})}/>
+      ) : mode==="recurring" ? (
+        <RecurrenceDialog key={formKey} {...common} action={{type:"create",kind,cardId:selectedCard?.id,destinationId:preset.destinationId}} today={today} onSaved={(id)=>onSaved("recurring",undefined,kind==="expense"&&id?{id,source:"recurring"}:undefined)}/>
       ) : selectedCard ? (
-        <CreditActionDialog key={formKey} {...common} action={{type:"purchase",card:selectedCard}} today={defaultDate} onSaved={()=>onSaved("single")}/>
+        <CreditActionDialog key={formKey} {...common} action={{type:"purchase",card:selectedCard}} today={defaultDate} onSaved={(id)=>onSaved("single",undefined,id?{id,source:"entry"}:undefined)}/>
       ) : (
-        <NewTransactionDialog key={formKey} {...common} forcedKind={kind} defaultDate={defaultDate} mode="new"
-          onSave={async(entry)=>{await saveBank(entry);onSaved("single");}}/>
+        <NewTransactionDialog key={formKey} {...common} positions={positions} preset={preset.kind === kind ? preset : undefined} forcedKind={kind} defaultDate={defaultDate} mode="new"
+          onSave={async(entry)=>{const id=await saveBank(entry);onSaved("single",undefined,entry.kind==="expense"&&id?{id,source:"entry"}:undefined);}}/>
       )}
-    </DialogContent>
-  );
+    </FinancialEntryFrame>
+  </EntryDraftProvider>;
 }
