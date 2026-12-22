@@ -14,6 +14,10 @@ export function cents(value: string | number): bigint {
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 export function formatCents(value: bigint): string {
+  if(typeof document!=="undefined"&&document.documentElement.classList.contains("privacy-mode"))return "••••";
+  return currencyText(value);
+}
+function currencyText(value:bigint){
   const whole = value / 100n;
   const magnitude = value < 0n ? -value : value;
   return currency.formatToParts(value < 0n && whole === 0n ? -0 : whole)
@@ -24,5 +28,5 @@ export function formatCents(value: bigint): string {
 /** Format a valid value after editing, leaving invalid text available for validation. */
 export function formatMoneyInput(value: string): string {
   const normalized = decimalInput(value);
-  return normalized === null ? value : formatCents(cents(normalized)).replace(/^R\$\s*/, "");
+  return normalized === null ? value : currencyText(cents(normalized)).replace(/^R\$\s*/, "");
 }

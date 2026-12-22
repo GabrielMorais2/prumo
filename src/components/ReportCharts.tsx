@@ -62,7 +62,7 @@ export function TimelineChart({points,series,mode="bar",onPoint}:{
   return <div className="space-y-3">
     <div className="grid grid-cols-[3.3rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]">
       <div aria-hidden className="flex h-48 flex-col justify-between text-right text-[10px] text-muted-foreground sm:h-56 sm:text-caption">
-        {ticks.map((tick,index)=><span key={index}>{moneyAxis.format(tick/100)}</span>)}
+        {ticks.map((tick,index)=><span key={index}>{typeof document!=="undefined"&&document.documentElement.classList.contains("privacy-mode")?"••••":moneyAxis.format(tick/100)}</span>)}
       </div>
       <div className="relative h-48 min-w-0 sm:h-56">
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="size-full overflow-visible" aria-hidden>

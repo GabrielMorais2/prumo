@@ -53,9 +53,6 @@ SQL estão nas suítes em [tests](tests).
 - Cobranças recorrentes de cartão vencidas são registradas automaticamente na fatura na reconciliação autenticada; pagamentos e recebimentos em conta continuam manuais.
 - O Prumo oferece manifest instalável, marca personalizada, navegação inferior mobile e informação offline sem cache de dados autenticados.
 
-## Etapa 13 — configurações disponíveis
+## Etapa 13
 
-Configurações acessíveis pelo menu do perfil permitem atualizar nome e e-mail via Supabase Auth, abrir a solicitação de redefinição de senha e alternar a ocultação visual dos valores. A preferência de privacidade fica neste navegador. O seletor de tema e a instalação PWA reutilizam os controles existentes.
-
-Favoritos, pesquisa global, seleção/edição em lote, conciliação de saldo e central de notificações ainda não estão implementados.
-
+Configurações inclui perfil, aparência, privacidade, contas, cartão, pagamento, fuso, seções da home, favoritos, regras, alertas e segurança. Transações oferece seleção visível, revisão e duplicação. Contas oferece ajuste manual com histórico. A busca inclui posições de investimento. O sino respeita grupos e antecedência.

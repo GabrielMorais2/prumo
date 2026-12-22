@@ -13,7 +13,7 @@ const choices = [
   { value: "system", label: "Sistema", Icon: Monitor },
 ];
 
-export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut?: () => void }) {
+export function AppearanceMenu({ email, onSignOut,avatar }: { avatar?:string; email?: string; onSignOut?: () => void }) {
   const router=useRouter();
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [installPrompt,setInstallPrompt]=useState<Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}>();
@@ -25,8 +25,8 @@ export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut
     setIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
     const capture=(event:Event)=>{event.preventDefault();setInstallPrompt(event as typeof installPrompt);};
     window.addEventListener("beforeinstallprompt",capture);
-    window.addEventListener("appinstalled",()=>{setInstalled(true);setInstallPrompt(undefined);});
-    return ()=>window.removeEventListener("beforeinstallprompt",capture);
+    const installed=()=>{setInstalled(true);setInstallPrompt(undefined)};window.addEventListener("appinstalled",installed);
+    return ()=>{window.removeEventListener("beforeinstallprompt",capture);window.removeEventListener("appinstalled",installed)};
   },[]);
   async function install(){
     if(installPrompt){await installPrompt.prompt();const result=await installPrompt.userChoice;if(result.outcome==="accepted")setInstallPrompt(undefined);}
@@ -35,7 +35,7 @@ export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut
     <Menu.Root>
       <Menu.Trigger asChild>
         <Button type="button" size="icon" variant="outline" aria-label={onSignOut ? "Menu do perfil" : "Alterar aparência"} className="rounded-full text-icon">
-          {onSignOut ? <UserRound aria-hidden /> : <>
+          {onSignOut ? avatar||<UserRound aria-hidden /> : <>
             <Sun className="dark:hidden" aria-hidden />
             <Moon className="hidden dark:block" aria-hidden />
           </>}
@@ -58,7 +58,7 @@ export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut
           </Menu.RadioGroup>
           {!installed&&installPrompt&&<><Menu.Separator className="my-1 h-px bg-divider" /><Menu.Item onSelect={()=>void install()} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body outline-none data-[highlighted]:bg-primary-subtle"><Download className="size-4" aria-hidden /> Instalar Prumo</Menu.Item></>}
           {!installed&&!installPrompt&&ios&&<Menu.Item disabled className="max-w-64 whitespace-normal px-3 py-2 text-caption text-muted-foreground">Para instalar: toque em Compartilhar e escolha “Adicionar à Tela de Início”.</Menu.Item>}
-          {onSignOut&&<><Menu.Separator className="my-1 h-px bg-divider"/><Menu.Item onSelect={()=>router.push("/settings")} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body outline-none data-[highlighted]:bg-primary-subtle"><Settings className="size-4" aria-hidden/>Configurações</Menu.Item></>}
+          {onSignOut&&<><Menu.Separator className="my-1 h-px bg-divider"/><Menu.Item onSelect={()=>router.push("/settings?"+location.search.slice(1))} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body outline-none data-[highlighted]:bg-primary-subtle"><Settings className="size-4" aria-hidden/>Configurações</Menu.Item></>}
           {onSignOut && <><Menu.Separator className="my-1 h-px bg-divider" />
             <Menu.Item onSelect={onSignOut} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body text-expense outline-none data-[highlighted]:bg-expense-mark/10">
               <LogOut className="size-4" aria-hidden /> Sair

@@ -84,8 +84,8 @@ O manifest e os ícones ficam em `public`; `ServiceWorkerRegistration` registra 
 
 ## Configurações atuais
 
-Nome e e-mail usam `auth.updateUser`; mudança de e-mail segue a confirmação configurada no Supabase. Recuperação envia link para `/auth/callback?next=/reset-password`, com destino local validado. A preferência de privacidade é de apresentação e fica no `localStorage` do navegador.
+Nome e e-mail usam `auth.updateUser`; mudança de e-mail segue a confirmação configurada no Supabase. Recuperação envia link para `/auth/callback?next=/reset-password`, com destino local validado. A privacidade é uma preferência de apresentação por usuário.
 
-## Etapa 13 — produtividade e alertas disponíveis
+## Etapa 13
 
-Favoritos locais por usuário podem ser criados em Configurações, usados pelo formulário global e salvos a partir de transações simples. A busca global consulta entidades em paralelo com limites por tipo e respeita RLS. A seleção da página de Transações limita-se aos registros carregados; a RPC `finance_bulk_category` atualiza categorias atomicamente e recusa recorrências e parcelas. Alertas de despesas/receitas pendentes até três dias e faturas próximas são derivados dos dados atuais; o estado lido é local. Não há envio de e-mail/push.
+Supabase Auth controla nome, e-mail e senha. Preferências, favoritos e leituras usam tabelas com RLS. A busca limita cada fonte e aguarda 220 ms. prumo_suggest consulta o histórico da sessão. O sino deriva eventos do estado financeiro e grava leitura ou dispensa pela chave do evento. O histórico recente mostra leituras anteriores sem alerta ativo. Não há cron ou push.

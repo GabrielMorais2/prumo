@@ -15,7 +15,7 @@ import type { Account, Category } from "@/lib/types";
 
 export type CreditAction =
   | { type: "card"; card?: CreditCard }
-  | { type: "purchase"; card: CreditCard }
+  | { type: "purchase";preset?:import("./GlobalEntryDialog").EntryPreset; card: CreditCard }
   | { type: "pay"; invoice: Invoice }
   | { type: "move"; invoice: Invoice; purchase: CreditPurchase }
   | { type: "refund"; purchase: CreditPurchase; available: string };
@@ -34,7 +34,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
   onBusy?: (busy: boolean) => void;
   defaultAccountId?: string | null;
 }) {
-  const [selection, setSelection] = useEntryDraft("category:expense",action.type === "pay" && accounts.some((a) => a.id === defaultAccountId && !a.archived_at) ? defaultAccountId! : "none");
+  const [selection, setSelection] = useEntryDraft("category:expense",action.type === "pay" && accounts.some((a) => a.id === defaultAccountId && !a.archived_at) ? defaultAccountId! : action.type==="purchase"?action.preset?.categoryId??"none":"none");
   const confirm = useConfirmation();
   const [payingAccount, setPayingAccount] = useState(action.type === "card" ? action.card?.payment_account_id ?? "none" : "none");
   const [saving, setSaving] = useState(false);
@@ -128,7 +128,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
       <fieldset disabled={saving} className="grid gap-4">
         {action.type!=="move"&&<EntryAmount id="credit-amount" name="amount"
           label={isCard?"Limite total do cartão":action.type==="purchase"?"Valor da compra":action.type==="pay"?"Valor do pagamento":"Valor do estorno"}
-          defaultValue={isCard?action.card?.credit_limit:cover} error={amountError} />}
+          defaultValue={isCard?action.card?.credit_limit:action.type==="purchase"?action.preset?.amount:cover} error={amountError} />}
         {isCard&&<>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field name="name" label="Nome" defaultValue={action.card?.name} required maxLength={80} />
@@ -145,7 +145,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
         </>}
         {action.type==="purchase"&&<>
           <div className="space-y-2"><Label htmlFor="credit-description" required>Descrição</Label>
-            <EntryText draftKey="description" id="credit-description" name="description" required maxLength={160} placeholder="Ex.: Supermercado" /></div>
+            <EntryText draftKey="description" defaultValue={action.preset?.description} id="credit-description" name="description" required maxLength={160} placeholder="Ex.: Supermercado" /></div>
           <EntryPicker id="credit-category" label="Categoria ou subcategoria" value={selection} onChange={setSelection} disabled={saving}
             options={[{value:"none",label:"Sem categoria"},...expenseCategories.map((row)=>categoryOption(row,categories.find((parent)=>parent.id===row.parent_id)))]} />
           {!embedded&&<p className="text-sm text-muted-foreground">{action.card.name}</p>}
@@ -161,7 +161,7 @@ export default function CreditActionDialog({ action, accounts, categories, today
           <EntrySection title="Fatura"><div className="space-y-2"><Label htmlFor="credit-cycle">Mês de fechamento</Label>
             <EntryText draftKey="credit-cycle" id="credit-cycle" name="cycle" type="month" />
             <p className="text-caption text-muted-foreground">Sem mês informado, a fatura é definida pela data da compra e pelo fechamento do cartão.</p></div></EntrySection>
-          <EntryNotes id="credit-notes" />
+          <EntryNotes defaultValue={action.preset?.notes} id="credit-notes" />
         </EntryOptions>}
         {action.type==="move"&&<Field name="cycle" label="Mês de fechamento da nova fatura" type="month" required defaultValue={action.invoice.cycle_month.slice(0,7)} />}
       </fieldset>

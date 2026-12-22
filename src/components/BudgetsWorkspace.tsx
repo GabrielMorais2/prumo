@@ -131,7 +131,7 @@ export default function BudgetsWorkspace({data,categories,month,planning,onTrans
 }
 
 function CategoryBudget({category,usage,onTask,onTransactions}:{category:Category;usage:BudgetUsage;onTask:(task:Task)=>void;onTransactions:(id:string)=>void}){
-  return <div className="space-y-3">
+  return <div tabIndex={-1} id={"categoria-"+category.id} className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><CategoryIcon category={category} />{category.name}</h3>
       <Actions rule={usage.rule} onTask={onTask} /></div>
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

@@ -67,19 +67,20 @@ function monthView(data:ReportData|undefined,month:string){
   return data?.months.find((row)=>row.month===month);
 }
 
-export default function FinanceOverview(props:Props){
+export default function FinanceOverview(props:Props & {hidden?:string[]}){
+ const show=(key:string)=>!props.hidden?.includes(key);
   const {month,today,asOf,revision,categories,accounts,balances,cards,limits,invoices,recent,budget,available,net,
     monthInvestment,goals,reserved,availableAfterGoals,goalAlerts,go,onEntries}=props;
   const [window,setWindow]=useState("6");
   const range=reportRange(month,window);
   const full=reportRange(month,"12");
   const currentRange={start:month,end:monthEnd(month)};
-  const trend=useReportQuery<ReportData>("finance_report",reportParams(full,asOf,defaultReportFilters),revision);
+  const trend=useReportQuery<ReportData>("finance_report",show("charts")?reportParams(full,asOf,defaultReportFilters):null,revision);
   const spending=useReportQuery<ReportData>("finance_report",reportParams(currentRange,asOf,defaultReportFilters),revision);
   const history=useReportQuery<WealthPoint[]>("finance_wealth_history",{
     p_start:full.start,p_end:asOf<full.start?full.start:asOf,
   },revision);
-  const commitments=useReportQuery<CommitmentData>("finance_report_commitments",{p_today:today},revision);
+  const commitments=useReportQuery<CommitmentData>("finance_report_commitments",show("due")?{p_today:today}:null,revision);
   const current=reportTotals(spending.data?.months??[]);
   const free=freeBalance(current.income-current.expenses,monthInvestment);
   const previous=monthView(trend.data,monthAt(month,-1));
@@ -115,7 +116,8 @@ export default function FinanceOverview(props:Props){
         <p>Aportes menos resgates realizados</p><Comparison current={investment.net} previous={previous?cents(previous.contributions)-cents(previous.redemptions):undefined} />
       </FinancialSummaryCard>
     </section>
-    <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+    {!show("charts")&&<div className="grid gap-3 sm:grid-cols-2"><ChartCard title="Patrimônio líquido">{shownNet===null?"Sem posição neste mês":formatCents(shownNet)}</ChartCard><ChartCard title="Saldo livre mensal"><ReportState state={spending}>{formatCents(free)}</ReportState></ChartCard></div>}
+    {show("charts")&&<><section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <ChartCard title="Fluxo financeiro" description="Receitas, despesas e aportes líquidos por competência."
         action={<FinanceSelect id="overview-history" label="Janela do gráfico" value={window} onChange={setWindow}
           options={[{value:"3",label:"Últimos 3 meses"},{value:"6",label:"Últimos 6 meses"},{value:"12",label:"Últimos 12 meses"},{value:"year",label:"Ano do período"}]} />}>
@@ -139,16 +141,16 @@ export default function FinanceOverview(props:Props){
         {spending.data&&<div className="border-t border-divider pt-3 text-sm"><span className="text-muted-foreground">Saldo livre mensal </span><strong className="tabular-nums">{formatCents(free)}</strong></div>}
       </ChartCard>
     </section>
-    <section className="grid items-start gap-4 lg:grid-cols-2">
-      <ChartCard title="Contas e cartões" description="Posição atual" action={<ChartLink onClick={()=>go("accounts")}>Contas</ChartLink>}>
+    </>}<section className="grid items-start gap-4 lg:grid-cols-2">
+      {(show("accounts")||show("cards"))&&<ChartCard title="Contas e cartões" description="Posição atual" action={<ChartLink onClick={()=>go("accounts")}>Contas</ChartLink>}>
         {!orderedAccounts.length&&!cards.some((card)=>!card.archived_at)&&<ChartEmpty>Cadastre contas e cartões para acompanhar os saldos aqui.</ChartEmpty>}
         <ul className="divide-y divide-divider">
-          {orderedAccounts.map((row)=><li key={row.id}><button type="button" onClick={()=>go("accounts",row.id)}
+          {show("accounts")&&orderedAccounts.map((row)=><li key={row.id}><button type="button" onClick={()=>go("accounts",row.id)}
             className="flex w-full items-center gap-2 rounded-control py-2 text-left text-sm hover:bg-surface-hover">
             <Wallet className="size-4 shrink-0 text-primary-ink" aria-hidden /><span className="flex-1">{row.name}</span>
             <strong className="tabular-nums">{formatCents(balanceMap.get(row.id)??0n)}</strong>
           </button></li>)}
-          {cards.filter((row)=>!row.archived_at).slice(0,3).map((row)=>{
+          {show("cards")&&cards.filter((row)=>!row.archived_at).slice(0,3).map((row)=>{
             const invoice=invoices.find((item)=>item.card_id===row.id&&item.cycle_month===currentCycle(row,today,invoices));
             const limit=limits.find((item)=>item.card_id===row.id);
             return <li key={row.id}><button type="button" onClick={()=>go("cards",row.id)}
@@ -159,26 +161,26 @@ export default function FinanceOverview(props:Props){
             </button></li>;
           })}
         </ul>
-      </ChartCard>
-      <ChartCard title="Próximos compromissos" description="Próximos 30 dias" action={<ChartLink onClick={()=>go("reports","cards")}>Ver projeção</ChartLink>}>
+      </ChartCard>}
+      {(show("due"))&&<ChartCard title="Próximos compromissos" description="Próximos 30 dias" action={<ChartLink onClick={()=>go("reports","cards")}>Ver projeção</ChartLink>}>
         <ReportState state={commitments}><CommitmentList rows={commitments.data?.next??[]} /></ReportState>
-      </ChartCard>
+      </ChartCard>}
     </section>
     <section className="grid items-start gap-4 lg:grid-cols-2">
-      {budget&&<BudgetDashboard data={budget} categories={categories} onOpen={()=>go("budgets")} />}
-      <ChartCard title="Metas e investimentos" action={<ChartLink onClick={()=>go("goals")}>Ver metas</ChartLink>}>
-        <div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-caption text-muted-foreground">Reservado hoje</p><FinancialValue value={reserved} /></div>
+      {show("budget")&&budget&&<BudgetDashboard data={budget} categories={categories} onOpen={()=>go("budgets")} />}
+      {(show("goals")||show("investment"))&&<ChartCard title="Metas e investimentos" action={<ChartLink onClick={()=>go("goals")}>Ver metas</ChartLink>}>
+        {show("goals")&&<><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-caption text-muted-foreground">Reservado hoje</p><FinancialValue value={reserved} /></div>
           <div><p className="text-caption text-muted-foreground">Caixa livre hoje</p><FinancialValue value={availableAfterGoals} /></div></div>
         {goals.length>0&&<ul className="divide-y divide-divider">{goals.map((goal)=><li className="flex justify-between gap-2 py-2 text-sm" key={goal.id}>
           <span>{goal.name}</span><strong>{percentage(goal.reserved,goal.target)}</strong></li>)}</ul>}
         {goalAlerts&&<p className="text-sm text-expense">Há reservas ou destinações que precisam de revisão.</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-2 text-sm">
+        </>}{show("investment")&&<div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-2 text-sm">
           <span>Meta mensal de investimento <strong>{monthInvestment?.goal_mode?investment.completion:"Sem meta"}</strong></span>
           <ChartLink onClick={()=>go("investments")}>Investimentos</ChartLink>
-        </div>
-      </ChartCard>
+        </div>}
+      </ChartCard>}
     </section>
-    <ChartCard title="Últimas transações" description={`Registros até ${shortDate(asOf)}`}
+    {(show("recent"))&&<ChartCard title="Últimas transações" description={`Registros até ${shortDate(asOf)}`}
       action={<ChartLink onClick={()=>onEntries(currentRange)}>Ver transações do mês</ChartLink>}>
       {!recent.length?<ChartEmpty>As movimentações recentes aparecerão aqui após os primeiros lançamentos.</ChartEmpty>:
         <ul className="divide-y divide-divider">{recent.map((row)=>{
@@ -196,7 +198,7 @@ export default function FinanceOverview(props:Props){
               {(row.status==="pending"||row.status==="forecast"||row.status==="refunded")&&<StatusBadge status={row.status} label={statusLabels[row.status]} />}</div>
           </li>;
         })}</ul>}
-    </ChartCard>
+    </ChartCard>}
   </div>;
 }
 

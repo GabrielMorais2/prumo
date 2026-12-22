@@ -10,7 +10,8 @@ export function BrandMark() {
   return <Image src={brandMarkUrl} alt="" width={40} height={40} className="shrink-0" unoptimized />;
 }
 
-export function ApplicationSidebar<T extends string>({ items, current, onNavigate, collapsed, onToggle }: {
+export function ApplicationSidebar<T extends string>({ profile,items, current, onNavigate, collapsed, onToggle }: {
+  profile?:string;
   items: readonly { id: T; label: string; icon: LucideIcon }[];
   current: T;
   onNavigate: (id: T) => void;
@@ -19,12 +20,12 @@ export function ApplicationSidebar<T extends string>({ items, current, onNavigat
 }) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
-    <aside className="border-b border-border bg-sidebar px-4 py-3 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-b-0 lg:border-r lg:px-3 lg:py-5">
+    <aside className="hidden border-b border-border bg-sidebar px-4 py-3 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-b-0 lg:border-r lg:px-3 lg:py-5">
       <div className={cn("mb-3 flex items-center gap-3 lg:mb-8", collapsed && "lg:justify-center")}>
         <BrandMark />
         <span className={cn("font-display text-section font-semibold tracking-tight", collapsed && "lg:sr-only")}>{appName}</span>
       </div>
-      <nav className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-1 lg:gap-1.5" aria-label="Menu principal">
+      {!collapsed&&<p className="mb-4 truncate px-3 text-sm">{profile}</p>}<nav className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-1 lg:gap-1.5" aria-label="Menu principal">
         <p className={cn("hidden px-3 pb-1 text-caption text-muted-foreground lg:block", collapsed && "lg:hidden")}>Finanças</p>
         {items.map(({ id, label, icon: Icon }) => (
           <Fragment key={id}>

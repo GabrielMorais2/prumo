@@ -46,12 +46,12 @@ function StatementSummary({ invoice, projected }: { invoice: Invoice; projected?
   );
 }
 
-export function InvoiceDetails({ invoice, accounts, categories, revision, onAction, activity, matchingIds, goalLabels }: {
+export function InvoiceDetails({ onDuplicate,onFavorite,invoice, accounts, categories, revision, onAction, activity, matchingIds, goalLabels }: {
   invoice: Invoice;
   accounts: Account[];
   categories: Category[];
   revision: number;
-  onAction: CreditActionHandler;
+  onDuplicate?:(id:string)=>void;onFavorite?:(id:string)=>void;onAction: CreditActionHandler;
   activity?: InvoiceActivity;
   matchingIds?: ReadonlySet<string>;
   goalLabels?: ReadonlyMap<string,ReadonlySet<string>>;
@@ -116,7 +116,7 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
                       {goals?.size ? <p className="text-xs text-primary-ink">Metas · {[...goals].join(", ")}</p> : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="mr-1 font-medium tabular-nums">{money(purchase.amount)}</span>
+                      <span className="mr-1 font-medium tabular-nums">{money(purchase.amount)}</span>{onDuplicate&&<Button variant="ghost" size="sm" onClick={()=>onDuplicate(purchase.id)}>Duplicar</Button>}{onFavorite&&<Button variant="ghost" size="sm" onClick={()=>onFavorite(purchase.id)}>Favorito</Button>}
                       {installment && <Button asChild size="sm" variant="ghost"><Link href={planUrl(installment.plan_id)}>Ver parcelamento</Link></Button>}
                       {recurring && <Button asChild size="sm" variant="ghost"><Link href={occurrenceUrl(recurring.id)}>Ver recorrência</Link></Button>}
                       {!installment && !recurring && invoice.status !== "paid" && cents(invoice.payments) === 0n && cents(invoice.refunds) === 0n && !refunded && (
@@ -170,7 +170,7 @@ export function InvoiceDetails({ invoice, accounts, categories, revision, onActi
   );
 }
 
-export default function CreditWorkspace({ cards, limits, invoices, activity, accounts, categories, today, revision, onAction, onArchive, onNewEntry, renderInstallments, initialSelected }: {
+export default function CreditWorkspace({ onDuplicate,onFavorite,initialCycle,cards, limits, invoices, activity, accounts, categories, today, revision, onAction, onArchive, onNewEntry, renderInstallments, initialSelected }: {
   cards: CreditCard[];
   limits: CreditTotals[];
   invoices: Invoice[];
@@ -183,14 +183,14 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
   onArchive: (card: CreditCard) => void;
   onNewEntry: (card: CreditCard) => void;
   renderInstallments: (card: CreditCard) => ReactNode;
-  initialSelected?: string;
+  onDuplicate?:(id:string)=>void;onFavorite?:(id:string)=>void;initialCycle?:string|null;initialSelected?: string;
 }) {
   const [selected, setSelected] = useState(initialSelected??"");
   const [months, setMonths] = useState<Record<string, string>>({});
   const [detailTab,setDetailTab]=useState("invoices");
   const active = cards.find((card) => card.id === selected) ?? cards.find((card) => !card.archived_at) ?? cards[0];
   const current = active ? currentCycle(active, today, invoices) : "";
-  const cycle = active ? months[active.id] ?? current : "";
+  const cycle = active ? months[active.id] ?? (active.id===initialSelected&&initialCycle||current) : "";
   const activityMap=new Map(activity.map((item)=>[item.invoice_id,item]));
   const history = invoices.filter((item) => item.card_id === active?.id && (Boolean(activityMap.get(item.id)?.item_count) || cents(item.refunds)>0n));
   const invoice = history.find((item) => item.cycle_month === cycle);
@@ -198,7 +198,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
   const future = history.filter((item) => item.cycle_month > current).reduce((sum, item) => sum + cents(item.remaining)+cents(activityMap.get(item.id)?.projected??"0"), 0n);
 
   function changeCycle(value: string) {
-    if (active) setMonths((previous) => ({ ...previous, [active.id]: value }));
+    if(active){setMonths(previous=>({...previous,[active.id]:value}));const url=new URL(location.href);url.searchParams.set("cartao",active.id);url.searchParams.set("ciclo",value);window.history.replaceState(null,"",url)}
   }
 
   return (
@@ -221,7 +221,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
                   <CardIcon className="size-6 shrink-0" style={{ color: card.color }} />
                   <h3 className="break-words font-semibold">{card.name}</h3>
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => { setSelected(card.id); }}>Ver faturas</Button>
+                <Button variant="ghost" size="sm" onClick={() => { setSelected(card.id);const url=new URL(location.href);url.searchParams.set("cartao",card.id);url.searchParams.delete("ciclo");window.history.replaceState(null,"",url); }}>Ver faturas</Button>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 {card.last_four ? `Final ${card.last_four} · ` : ""}{card.archived_at ? "Arquivado · " : ""}Fecha dia {card.closing_day} · Vence dia {card.due_day}
@@ -279,7 +279,7 @@ export default function CreditWorkspace({ cards, limits, invoices, activity, acc
           {invoice ? (
             <div className="space-y-3">
               <StatusBadge status={invoice.status} label={invoiceStatus[invoice.status]} />
-              <InvoiceDetails invoice={invoice} accounts={accounts} categories={categories} revision={revision} onAction={onAction} activity={activityMap.get(invoice.id)} />
+              <InvoiceDetails onDuplicate={onDuplicate} onFavorite={onFavorite} invoice={invoice} accounts={accounts} categories={categories} revision={revision} onAction={onAction} activity={activityMap.get(invoice.id)} />
             </div>
           ) : <EmptyState title="Sem movimentações neste ciclo" description="Escolha outro mês para consultar o histórico." />}
           </>}

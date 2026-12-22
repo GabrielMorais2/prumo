@@ -121,12 +121,12 @@ export function CurrencyInput({id,name,label,value,onValue,required=false,error}
   onValue:(value:string)=>void;required?:boolean;error?:string}){
   const [focused,setFocused]=useState(false);
   const {mark}=useContext(Interaction);
-  const display=focused?value:formatMoneyInput(value);
+  const display=focused?value:value&&typeof document!=="undefined"&&document.documentElement.classList.contains("privacy-mode")?"••••":formatMoneyInput(value);
   return <div className="entry-currency">
     <Label htmlFor={id} required={required}>{label}</Label>
     <div className="entry-currency-control" data-long={display.length>12?true:undefined} data-invalid={Boolean(error)}>
       <span aria-hidden>R$</span>
-      <input id={id} name={name} value={display} required={required} aria-invalid={Boolean(error)} aria-describedby={error?`${id}-error`:undefined} autoComplete="off" inputMode="decimal" placeholder="0,00"
+      <input type="hidden" name={name} value={value}/><input id={id} value={display} required={required} aria-invalid={Boolean(error)} aria-describedby={error?`${id}-error`:undefined} autoComplete="off" inputMode="decimal" placeholder="0,00"
         onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
         onChange={(event)=>{mark();onValue(event.target.value)}} />
     </div>

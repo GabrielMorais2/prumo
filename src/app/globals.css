@@ -3,11 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  .privacy-mode [data-money], .privacy-mode [data-numeric] {
-    color: transparent !important;
-    text-shadow: 0 0 8px rgb(var(--foreground) / 0.72);
-    user-select: none;
-  }
+
 
   body {
     @apply bg-background font-sans text-body text-foreground antialiased;
@@ -235,3 +231,15 @@
   .entry-options summary svg, .entry-segment-option { transition: none; }
   .entry-form, .entry-options[open] > .entry-options-body { animation: none; }
 }
+
+@layer components {
+.settings details { @apply p-4 sm:p-5; }
+.settings summary { @apply cursor-pointer font-semibold py-2; }
+.settings form, .settings details[open] { @apply grid gap-4; }
+.settings label { @apply block text-sm font-medium py-1; }
+.settings input:not([type=checkbox]), .settings select { @apply mt-1 block w-full min-w-0 rounded-control border border-border bg-background px-3 py-2 text-base; }
+.settings input[type=checkbox] { @apply size-5 align-middle accent-primary; }
+.settings button { @apply justify-self-start; }
+.settings details > * + * { margin-top: .75rem; }
+}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

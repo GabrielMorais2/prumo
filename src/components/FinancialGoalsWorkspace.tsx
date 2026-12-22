@@ -83,7 +83,7 @@ export default function FinancialGoalsWorkspace({ goals, events, availability, f
         const progress=Number(metrics.reserved>=metrics.target ? 100n : metrics.reserved*100n/metrics.target);
         let running=0n;
         const timeline=history.map((event)=>({event,total:running+=cents(event.delta)})).reverse();
-        return <Card key={goal.id} className="space-y-4 p-5">
+        return <Card tabIndex={-1} id={"meta-"+goal.id} key={goal.id} className="space-y-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><h2 className="flex items-start gap-2 break-words text-section"><Icon size={20} className="mt-1 shrink-0" aria-hidden style={{color:goal.color}} /><span className="min-w-0 [overflow-wrap:anywhere]">{goal.name}</span></h2>
               <p className="text-sm text-muted-foreground">{goalKinds[goal.kind]} · {goalStatuses[goal.status]}</p></div>

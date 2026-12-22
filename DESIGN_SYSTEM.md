@@ -175,3 +175,7 @@ Em telas menores que `lg`, a navegação principal fica fixa no rodapé, respeit
 O menu do perfil abre Configurações. O tema usa `next-themes`, a preferência de ocultação usa `privacy-mode` e a instalação continua no controle PWA existente. Valores ocultos recebem tratamento visual sem mudar o dado financeiro.
 
 A busca global usa atalho Ctrl+K/Command+K, dialog acessível e resultados agrupados por entidade, limitados por consulta. Os favoritos aparecem como chips roláveis e abrem o formulário global. A seleção em lote está restrita à página atual e a categoria em lote usa uma RPC atômica.
+
+## Etapa 13
+
+Abaixo de 1024 px, use apenas a barra inferior para navegação principal e mantenha espaço para a área segura. As abas de Transações são locais. Configurações usa seções expansíveis. Valores de apresentação usam a máscara de privacidade na formatação. Campos de edição precisam preservar o decimal enviado.

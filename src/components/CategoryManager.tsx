@@ -102,7 +102,7 @@ export default function CategoryManager({ categories, save, archive }: {
 
   function row(category: Category, parentArchived = false) {
     return (
-      <div key={category.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2">
+      <div tabIndex={-1} id={"categoria-"+category.id} key={category.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2">
         <span className={`flex min-w-0 items-center gap-2 ${category.parent_id ? "pl-5" : ""}`}>
           <CategoryIcon category={category} />
           <span className="break-words">{category.name}</span>

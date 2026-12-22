@@ -87,8 +87,13 @@ A migration cria `finance_report`, `finance_wealth_history`, `finance_report_bud
 
 ## Configurações e perfil
 
-O perfil usa apenas metadados do Supabase Auth (`display_name`) e o e-mail gerenciado pelo Auth. Preferências de privacidade atuais são locais ao navegador e não são sincronizadas entre dispositivos. Não há novas tabelas nesta parte.
 
 ## Migration 202612220001
 
 `finance_bulk_category(uuid[],uuid)` permite alterar categoria em até 200 transações do usuário, sob bloqueio e validação total antes do update. Rejeita IDs duplicados, itens ausentes, parcelas, ocorrências recorrentes e categorias arquivadas ou incompatíveis. A operação é atômica.
+
+## Etapa 13
+
+202612220002_preferences.sql cria prumo_preferences, prumo_templates, prumo_rules e prumo_reads, com RLS por auth.uid(), chaves compostas e permissões explícitas. prumo_suggest retorna uma categoria elegível. Arquivar conta ou cartão limpa o padrão.
+
+202612220003_adjustments.sql cria balance_adjustments, finance_adjust e finance_review. O ajuste bloqueia a conta e verifica o saldo esperado. A revisão bloqueia em ordem de ID e falha por inteiro se houver incompatibilidade. finance_scope_balances e finance_wealth_history incorporam ajustes. client_request é único por usuário quando informado.

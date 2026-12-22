@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       const next = request.nextUrl.searchParams.get("next");
-      return NextResponse.redirect(new URL(next?.startsWith("/") && !next.startsWith("//") ? next : "/", request.url));
+      return NextResponse.redirect(new URL(next==="/reset-password" ? next : "/", request.url));
     }
   }
 

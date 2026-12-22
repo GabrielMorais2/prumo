@@ -93,4 +93,10 @@ cancelamento e antecipação estão detalhadas no [README](README.md).
 
 A cobrança recorrente de cartão vencida é registrada como compra na fatura pela RPC `recurring_reconcile_cards`, chamada durante o carregamento autenticado de recorrências. A compra representa o registro do usuário no Prumo, não confirmação do emissor. Despesas ligadas a contas, receitas, aportes, transferências e pagamentos de fatura seguem pendentes até confirmação manual. A reconciliação é sob demanda, sem cron; vencimentos ocorridos sem acesso são tratados no próximo acesso. O service worker armazena somente arquivos públicos estáticos e a tela offline, sem cache de dados ou sessão.
 
-Favoritos e leituras de alertas são locais ao navegador e separados pelo e-mail autenticado. A busca e alertas usam consultas autenticadas; a edição em lote de categoria passa pela RPC com validação de todos os registros. Estados de preferência de notificação por grupo e rejeição de sugestões ainda não existem.
+## Etapa 13
+
+Ajuste = saldo real menos saldo calculado na data. A diferença entra no saldo e no patrimônio sem mudar o saldo inicial, o resultado ou o consumo. A reversão registra a diferença oposta na mesma data. Carteiras continuam usando avaliações.
+
+Favoritos e duplicações abrem uma revisão. A duplicação usa a data atual e não herda liquidação, série ou parcela. A seleção considera até 200 lançamentos simples visíveis. Na interface, conta, observações, pagamento, recebimento e exclusão em lote exigem pendências. A categoria também admite lançamentos simples liquidados.
+
+A sugestão prioriza descrição exata, texto normalizado, regra ativa por prioridade e frequência. Dispensar vale para o texto no formulário atual. Vencimentos usam três dias por padrão. Resolver uma pendência retira o alerta ativo. Silenciar um grupo mantém a consulta às pendências.

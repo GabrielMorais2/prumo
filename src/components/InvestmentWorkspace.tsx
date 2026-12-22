@@ -139,7 +139,7 @@ export default function InvestmentWorkspace({ goalAvailability, accounts, balanc
           </details>}
           {account.investment_mode === "positions" && <div className="space-y-2 border-t pt-3">
             <p className="text-sm">Caixa da carteira · {formatCents(scoped.get(account.id) ?? 0n)}</p>
-            {rows.map((position) => <div key={position.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
+            {rows.map((position) => <div tabIndex={-1} id={"posicao-"+position.id} key={position.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
               <div><p className="font-medium">{position.name} · {positionKinds[position.kind]}</p>
                 <p className="text-muted-foreground">{[position.maturity_on ? `Vence em ${shortDate(position.maturity_on)}` : "", position.liquidity, position.notes].filter(Boolean).join(" · ")}</p>
                 <p className="text-muted-foreground">Atualização em {shortDate(valuations.find((row) => row.position_id === position.id)?.valued_on ?? position.reference_on)}</p>

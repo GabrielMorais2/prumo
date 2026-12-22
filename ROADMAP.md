@@ -27,5 +27,4 @@ A Etapa 10 moderniza a Visão geral e introduz Relatórios em quatro abas. A mig
 
 ## Etapa 13
 
-Configurações básicas de perfil e recuperação de senha via Supabase Auth foram adicionadas, assim como ocultação visual local. Produtividade avançada, notificações internas e auditoria visual ampla continuam pendentes.
-| 13 | Configurações básicas, favoritos, busca, alertas e categoria em lote | Parcialmente implementada; faltam conciliação de saldo, regras de categoria, demais ações em lote, preferências/histórico de alertas e auditoria visual. |
+Implementados os fluxos de personalização, produtividade, ajustes e alertas. A homologação com Supabase real, links de e-mail, instalação em dispositivos e cobertura integral dos cenários de aceitação continuam pendentes.

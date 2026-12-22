@@ -12,7 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { bankMethods, type Account, type Category, type EntryKind } from "@/lib/types";
 
 export type RecurrenceAction =
-  | { type: "create"; kind: EntryKind; cardId?: string; destinationId?: string }
+  | { type: "create";accountId?:string;method?:string; kind: EntryKind; cardId?: string; destinationId?: string }
   | { type: "edit"; series: Series; occurrence?: Occurrence }
   | { type: "post"; series: Series; occurrence: Occurrence };
 
@@ -31,10 +31,10 @@ export default function RecurrenceDialog({ action, accounts, categories, today, 
   const [category,setCategory] = useEntryDraft(`category:${kind}`,source?.category_id ?? "none");
   const transfer = kind === "transfer";
   const candidateAccounts=accounts.filter((row)=>!row.archived_at&&(!transfer||row.type!=="investment"));
-  const [selectedAccount,setAccount] = useEntryDraft(transfer?"account:transfer":"account:bank",candidateAccounts[0]?.id??"");
+  const [selectedAccount,setAccount] = useEntryDraft(action.type==="create"?"account:"+action.kind:"account:bank",(action.type==="create"?action.accountId:undefined)??candidateAccounts[0]?.id??"");
   const account=candidateAccounts.some((row)=>row.id===selectedAccount)?selectedAccount:"";
   const [destination,setDestination] = useEntryDraft("transfer-destination",create?action.destinationId??"":"");
-  const [method,setMethod] = useEntryDraft("bank-method","none");
+  const [method,setMethod] = useEntryDraft("bank-method",action.type==="create"?action.method??"none":"none");
   const [frequency,setFrequency] = useEntryDraft("recurrence-frequency","monthly");
   const [unit,setUnit] = useEntryDraft("recurrence-unit","days");
   const [ending,setEnding] = useEntryDraft("recurrence-ending","unlimited");

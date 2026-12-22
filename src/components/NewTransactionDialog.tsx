@@ -35,19 +35,22 @@ export default function NewTransactionDialog({ accounts, categories, positions =
   const [description]=useEntryDraft("description",entry?.description??preset?.description??"");
   const [suggestedCategory,setSuggestedCategory]=useState<string>();
   const [suggestionDismissed,setSuggestionDismissed]=useState("");
-  const [accountId, setAccountId] = useEntryDraft(`account:${kind==="transfer"?"transfer":"bank"}`,entry ? entry.account_id ?? "none" : preset?.sourceId ?? accounts.find((account) => !account.archived_at)?.id ?? "none");
+  const [accountId, setAccountId] = useEntryDraft(`account:${kind==="transfer"?"transfer":kind}`,entry ? entry.account_id ?? "none" : preset?.sourceId ?? accounts.find((account) => !account.archived_at)?.id ?? "none");
   const [destination, setDestination] = useEntryDraft("transfer-destination",entry?.destination_account_id ?? preset?.destinationId ?? "");
-  const [status, setStatus] = useEntryDraft(`status:${kind}`,entry?.status === "pending" || mode === "duplicate" ? "pending" : "settled");
-  const [sourcePosition, setSourcePosition] = useEntryDraft("transfer-source-position",entry?.source_position_id ?? "cash");
-  const [destinationPosition, setDestinationPosition] = useEntryDraft("transfer-destination-position",entry?.destination_position_id ?? "cash");
+  const [status, setStatus] = useEntryDraft(`status:${kind}`,entry?.status === "pending" || mode === "duplicate" || preset?.duplicate ? "pending" : "settled");
+  const [sourcePosition, setSourcePosition] = useEntryDraft("transfer-source-position",entry?.source_position_id ?? preset?.sourcePosition ?? "cash");
+  const [destinationPosition, setDestinationPosition] = useEntryDraft("transfer-destination-position",entry?.destination_position_id ?? preset?.destinationPosition ?? "cash");
   const [investmentReturn, setInvestmentReturn] = useState(entry?.investment_nature === "investment_return" || Boolean(preset?.investmentReturn));
   const goalEntry = preset?.goalEntry;
   const [allocations,setAllocations] = useState<GoalAllocation[]>(goalEntry ? [{goal_id:goalEntry.goalId,amount:""}] : []);
   useEffect(()=>{
-    const text=description.trim();if(text.length<3||suggestionDismissed===text){setSuggestedCategory(undefined);return}
-    let active=true;const timer=setTimeout(()=>{const term=`%${text.replaceAll("%","\\%").replaceAll("_","\\_")}%`;void supabase.from("financial_entries").select("description,category_id").eq("kind",kind).ilike("description",term).not("category_id","is",null).order("date",{ascending:false}).limit(30).then(({data})=>{
-      if(!active)return;const normalize=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR");const normalized=normalize(text);const counts=new Map<string,number>();for(const row of data??[]){const candidate=normalize(row.description);if(candidate===normalized||candidate.startsWith(normalized)||normalized.startsWith(candidate)){if(row.category_id)counts.set(row.category_id,(counts.get(row.category_id)??0)+1)}}const best=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0];setSuggestedCategory(best&&best!==categoryId?best:undefined);
-    })},250);return()=>{active=false;clearTimeout(timer)};
+    const text=description.trim();if(kind==="transfer"||text.length<2||suggestionDismissed===text){setSuggestedCategory(undefined);return}
+    let active=true;
+    setSuggestedCategory(undefined);
+    const timer=setTimeout(()=>{void supabase.rpc("prumo_suggest",{p_text:text,p_kind:kind}).then(({data})=>{
+      if(active&&data&&data!==categoryId)setSuggestedCategory(data);
+    })},250);
+    return()=>{active=false;clearTimeout(timer)};
   },[description,kind,categoryId,suggestionDismissed]);
   const request = useRef<string>(null);
   const [saving, setSaving] = useState(false);
@@ -123,7 +126,7 @@ export default function NewTransactionDialog({ accounts, categories, positions =
         : {
             ...common, kind, account_id: selectedAccount,
             investment_return: kind === "income" && investmentReturn,
-            request_id: kind === "income" && investmentReturn ? request.current ??= crypto.randomUUID() : undefined,
+            request_id: request.current ??= crypto.randomUUID(),
             category_id: category?.id ?? null,
             status: status === "pending" ? "pending" : kind === "income" ? "received" : "paid",
             due_date: due || null, settled_date: status === "pending" ? null : settled,
@@ -155,7 +158,8 @@ export default function NewTransactionDialog({ accounts, categories, positions =
         <EntryAmount id="entry-amount" name="amount" label={amountLabel} defaultValue={entry?.amount??preset?.amount} error={amountError} />
         <div className="space-y-2"><Label htmlFor="entry-description">Descrição</Label>
           <EntryText draftKey="description" id="entry-description" name="description" defaultValue={entry?.description??preset?.description} placeholder={kind==="expense"?"Ex.: Mercado":kind==="income"?"Ex.: Salário":"Ex.: Reserva"} /></div>
-        {suggestedCategory&&categories.find((item)=>item.id===suggestedCategory)&&<div className="flex flex-wrap items-center gap-2 rounded-control bg-primary-subtle/60 p-2 text-sm"><span>Categoria sugerida: <strong>{categories.find((item)=>item.id===suggestedCategory)?.name}</strong></span><Button type="button" size="sm" variant="outline" onClick={()=>{setCategoryId(suggestedCategory);setSuggestedCategory(undefined)}}>Usar</Button><Button type="button" size="sm" variant="ghost" onClick={()=>{setSuggestionDismissed(description.trim());setSuggestedCategory(undefined)}}>Dispensar</Button></div>}\n        {!transfer&&<EntryPicker id="entry-category" label="Categoria ou subcategoria" value={categoryId} onChange={setCategoryId} disabled={saving}
+        {suggestedCategory&&categories.find((item)=>item.id===suggestedCategory)&&<div className="flex flex-wrap items-center gap-2 rounded-control bg-primary-subtle/60 p-2 text-sm"><span>Categoria sugerida: <strong>{categories.find((item)=>item.id===suggestedCategory)?.name}</strong></span><Button type="button" size="sm" variant="outline" onClick={()=>{setCategoryId(suggestedCategory);setSuggestedCategory(undefined)}}>Usar</Button><Button type="button" size="sm" variant="ghost" onClick={()=>{setSuggestionDismissed(description.trim());setSuggestedCategory(undefined)}}>Dispensar</Button></div>}
+        {!transfer&&<EntryPicker id="entry-category" label="Categoria ou subcategoria" value={categoryId} onChange={setCategoryId} disabled={saving}
           options={[{value:"none",label:"Sem categoria"},...availableCategories.map((row)=>categoryOption(row,categoryMap.get(row.parent_id??"")))]} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <EntryPicker id="entry-account" label={transfer?"Conta de origem":"Conta financeira"}
@@ -195,14 +199,14 @@ export default function NewTransactionDialog({ accounts, categories, positions =
             options={[{value:"none",label:"Não informado"},...Object.entries(bankMethods).map(([value,label])=>({value,label}))]} />}
           {transfer&&nature==="redemption"&&<>
             <div className="space-y-2"><Label htmlFor="entry-fee">Taxas e impostos sobre o valor bruto (R$)</Label>
-              <EntryText id="entry-fee" draftKey="redemption-fee" name="fee" inputMode="decimal" defaultValue={entry?.fee??""} /></div>
+              <EntryText id="entry-fee" draftKey="redemption-fee" name="fee" inputMode="decimal" defaultValue={entry?.fee??preset?.fee??""} /></div>
             <div className="space-y-2"><Label htmlFor="entry-return">Rendimento incluído no valor bruto (R$)</Label>
-              <EntryText id="entry-return" draftKey="redemption-return" name="return" inputMode="decimal" defaultValue={entry?.redemption_return??""} />
+              <EntryText id="entry-return" draftKey="redemption-return" name="return" inputMode="decimal" defaultValue={entry?.redemption_return??preset?.realizedReturn??""} />
               <p className="text-caption text-muted-foreground">Informe somente rendimento recebido neste resgate que ainda não foi registrado.</p></div>
           </>}
           {kind==="income"&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={investmentReturn} disabled={editing}
             onChange={(event)=>setInvestmentReturn(event.target.checked)} /> Rendimento ou provento creditado</label>}
-          <EntryNotes id="entry-notes" defaultValue={entry?.notes} />
+          <EntryNotes id="entry-notes" defaultValue={entry?.notes??preset?.notes} />
         </EntryOptions>
       </fieldset>
       {error&&!amountError&&<div className="mt-3"><Notice tone="error">{error}</Notice></div>}

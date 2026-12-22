@@ -16,7 +16,7 @@ import type { Account, Category } from "@/lib/types";
 
 type Operation = "edit" | "cancel" | "cancel_plan" | "advance" | "pay";
 export type InstallmentAction =
-  | { type: "create"; cardId?: string }
+  | { type: "create";accountId?:string; cardId?: string }
   | { type: "update"; plan: Plan }
   | { type: Operation; plan: Plan; parts: Part[] };
 
@@ -42,7 +42,7 @@ export default function InstallmentDialog({ action, cards, accounts, categories,
   const confirm = useConfirmation();
   const plan = "plan" in action ? action.plan : undefined;
   const [method, setMethod] = useEntryDraft(creating&&action.cardId?"installment-credit-method":"installment-method",creating&&action.cardId?"card":"boleto");
-  const [account, setAccount] = useEntryDraft("account:bank",accounts.find((item) => !item.archived_at)?.id ?? "");
+  const [account, setAccount] = useEntryDraft("account:expense",(action.type==="create"?action.accountId:undefined)??accounts.find((item) => !item.archived_at)?.id ?? "");
   const [card, setCard] = useState(creating && action.cardId ? action.cardId : cards.find((item) => !item.archived_at)?.id ?? "");
   const [category, setCategory] = useEntryDraft("category:expense",plan?.category_id ?? "none");
   const [inputMode, setInputMode] = useEntryDraft("installment-input-mode","total");

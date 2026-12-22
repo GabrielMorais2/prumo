@@ -75,7 +75,7 @@ export default function RecurrenceWorkspace({series,occurrences,accounts,cards,s
       const items=groups.get(row.id)??[];
       const next=items.find((item)=>item.state==="scheduled");
       const expanded=row.id===selectedId;
-      return <Card key={row.id} className="rounded-card border-border p-4 sm:p-5">
+      return <Card tabIndex={-1} id={"serie-"+row.id} key={row.id} className="rounded-card border-border p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="break-words font-semibold">{row.description}</h3>

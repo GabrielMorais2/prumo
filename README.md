@@ -263,8 +263,6 @@ e os [requisitos](REQUIREMENTS.md).
 Consulte [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) para tokens, componentes,
 temas e orientações de interface.
 
-## Validação da Etapa 13
+## Etapa 13
 
-`npm.cmd run lint`, `npm.cmd exec tsc -- --noEmit`, `npm.cmd test -- --test-concurrency=1` e `npm.cmd run build` passaram nesta etapa. O modo serial evita esgotamento de memória do PGlite no executor Windows. Ainda não há testes E2E ou capturas visuais automatizadas configurados no repositório.
-
-A migration `202612220001_bulk_transaction_category.sql` acrescenta a RPC de categoria em lote. Aplicar ambas as migrations pendentes da etapa 12/13 por ambiente com `supabase db push`.
+Aplique as migrations pendentes em ordem com `supabase db push` no projeto vinculado. Após 202612220001, aplique 202612220002_preferences.sql e 202612220003_adjustments.sql antes de publicar a interface. Em Supabase Auth, autorize /auth/callback e /auth/callback?next=/reset-password nas origens local e de produção. Favoritos locais anteriores podem ser importados em Configurações.

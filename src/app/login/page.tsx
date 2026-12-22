@@ -53,7 +53,7 @@ function LoginForm() {
         : await supabase.auth.signInWithPassword(credentials);
 
       if (error) {
-        setMsg(error.code === "email_not_confirmed" ? "Confirme seu e-mail antes de entrar." : error.message);
+        setMsg(error.code === "email_not_confirmed" ? "Confirme seu e-mail antes de entrar." : "Não foi possível entrar ou criar a conta. Confira os dados e tente novamente.");
       } else if (data.session) {
         router.replace("/");
       } else if (signup) {

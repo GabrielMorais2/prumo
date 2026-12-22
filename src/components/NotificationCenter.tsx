@@ -1,29 +1,146 @@
-﻿"use client";
-import { useEffect, useMemo, useState } from "react";
-import { Bell, Check, CreditCard as CardIcon, Wallet } from "lucide-react";
+"use client";
+import { useState, useEffect } from "react";
+import { Bell, Check, X, CreditCard, Wallet, Target, ChartPie } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { type CreditCard, type Invoice } from "@/lib/credit";
-import type { Transaction } from "@/lib/types";
-
-type Alert={id:string;title:string;detail:string;kind:"expense"|"income"|"card";target:"transactions"|"cards"};
-type NoticeTransaction=Pick<Transaction,"id"|"description"|"kind"|"status"|"date"|"due_date">;
-export default function NotificationCenter({transactions,invoices,cards,today,onNavigate}:{transactions:NoticeTransaction[];invoices:Invoice[];cards:CreditCard[];today:string;onNavigate:(target:"transactions"|"cards")=>void}){
- const [read,setRead]=useState<string[]>([]);const [open,setOpen]=useState(false);
- useEffect(()=>{try{setRead(JSON.parse(localStorage.getItem("prumo:notification-read")??"[]"))}catch{setRead([])}},[]);
- const alerts=useMemo(()=>{
-  const days=(date:string)=>Math.round((Date.parse(`${date}T12:00:00Z`)-Date.parse(`${today}T12:00:00Z`))/86400000);
-  const entries:Alert[]=transactions.flatMap((row)=>{
-   if(row.status!=="pending"&&row.status!=="forecast")return[];const due=row.due_date??row.date;const delta=days(due);if(delta>3)return[];
-   const income=row.kind==="income";return[{id:`entry:${row.id}:${due}`,title:delta<0?(income?"Recebimento atrasado":"Despesa em atraso"):delta===0?(income?"Recebimento previsto para hoje":"Despesa vence hoje"):(income?"Recebimento próximo":"Despesa próxima do vencimento"),detail:`${row.description} · ${delta<0?`${Math.abs(delta)} dia(s) em atraso`:delta===0?"Hoje":`em ${delta} dia(s)`}`,kind:income?"income":"expense",target:"transactions"}];
-  });
-  const cardAlerts=invoices.flatMap((invoice)=>{const delta=days(invoice.due_on);if(delta>3||Number(invoice.remaining)<=0)return[];return[{id:`invoice:${invoice.id}:${invoice.due_on}`,title:delta<0?"Fatura vencida":delta===0?"Fatura vence hoje":"Fatura próxima do vencimento",detail:`${cards.find((card)=>card.id===invoice.card_id)?.name??"Cartão"}`,kind:"card" as const,target:"cards" as const}];});
-  return [...entries,...cardAlerts].sort((a,b)=>a.id.localeCompare(b.id));
- },[transactions,invoices,cards,today]);
- const unread=alerts.filter((item)=>!read.includes(item.id)).length;
- function mark(ids:string[]){const next=[...new Set([...read,...ids])];setRead(next);localStorage.setItem("prumo:notification-read",JSON.stringify(next));}
- return <div className="relative"><Button type="button" variant="outline" size="icon" aria-label={`Notificações${unread?`, ${unread} não lidas`:""}`} aria-expanded={open} onClick={()=>setOpen(!open)}><Bell aria-hidden/>{unread>0&&<span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-expense px-1 text-[10px] leading-5 text-white">{unread}</span>}</Button>
- {open&&<><button className="fixed inset-0 z-overlay cursor-default" aria-label="Fechar notificações" onClick={()=>setOpen(false)}/><section aria-label="Central de notificações" className="absolute right-0 top-12 z-dialog w-[min(22rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-3 shadow-dialog"><header className="mb-2 flex items-center justify-between"><h2 className="text-card-title">Notificações</h2>{unread>0&&<Button size="sm" variant="ghost" onClick={()=>mark(alerts.map((item)=>item.id))}><Check/>Ler todas</Button>}</header>{alerts.length===0?<p className="p-4 text-sm text-muted-foreground">Nenhum vencimento próximo.</p>:<ul className="max-h-[65dvh] space-y-1 overflow-y-auto">{alerts.map((alert)=>{const seen=read.includes(alert.id);const Icon=alert.kind==="card"?CardIcon:Wallet;return <li key={alert.id}><button className={`w-full rounded-control p-3 text-left hover:bg-surface-hover ${seen?"opacity-70":"bg-primary-subtle/50"}`} onClick={()=>{mark([alert.id]);setOpen(false);onNavigate(alert.target)}}><span className="flex gap-3"><Icon className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden/><span><strong className="block text-sm">{alert.title}</strong><span className="mt-1 block text-xs text-muted-foreground">{alert.detail}</span></span></span></button></li>})}</ul>}</section></>}
- </div>
+import { supabase } from "@/lib/supabase";
+import { activeAlerts, type Alert } from "@/lib/alerts";
+import { readPages } from "@/lib/credit";
+export default function NotificationCenter({ items, muted, user }: { items: Alert[]; muted: string[]; user: string }) {
+  type Seen = {
+    event: string;
+    dismissed: boolean;
+    title: string;
+    detail: string;
+    alert_group: string;
+    seen_at: string;
+  };
+  const [history, setHistory] = useState<Seen[]>([]);
+  const [seen, set] = useState<Map<string, boolean>>(),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void readPages<Seen>((from, to) =>
+      supabase
+        .from("prumo_reads")
+        .select("event,dismissed,title,detail,alert_group,seen_at")
+        .order("seen_at", { ascending: false })
+        .order("event")
+        .range(from, to),
+    )
+      .then((rows) => {
+        if (live) setHistory(rows);
+        if (live) set(new Map(rows.map((r) => [r.event, r.dismissed])));
+      })
+      .catch(() => setError("Falha ao consultar leituras."));
+    return () => {
+      live = false;
+    };
+  }, [user]);
+  const alerts = activeAlerts(items, muted, new Set([...(seen ?? [])].filter(([, v]) => v).map(([id]) => id))).sort(
+    (a, b) => Number(seen?.has(a.id)) - Number(seen?.has(b.id)),
+  );
+  const recent = history
+    .filter((h) => !seen?.get(h.event) && !muted.includes(h.alert_group) && !items.some((a) => a.id === h.event))
+    .slice(0, 10);
+  const unread = seen ? alerts.filter((a) => !seen.has(a.id)).length : 0;
+  async function mark(rows: Alert[], dismissed = false, url?: string) {
+    setBusy(true);
+    const { error } = await supabase.from("prumo_reads").upsert(
+      rows.map((a) => ({
+        user_id: user,
+        event: a.id,
+        title: a.title,
+        detail: a.detail,
+        alert_group: a.group,
+        dismissed,
+      })),
+      { ignoreDuplicates: !dismissed },
+    );
+    setBusy(false);
+    if (error) return setError("Não foi possível salvar a leitura.");
+    set((prev) => new Map([...(prev ?? []), ...rows.map((a) => [a.id, dismissed] as const)]));
+    setError("");
+    if (url) location.assign(url);
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          className="relative"
+          variant="outline"
+          size="icon"
+          aria-label={"Notificações, " + unread + " não lidas"}
+        >
+          <Bell />
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 rounded-full bg-expense px-1.5 text-xs text-white">{unread}</span>
+          )}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+        <DialogTitle>Notificações</DialogTitle>
+        {error && <p role="alert">{error}</p>}
+        {!seen && !error && "Consultando…"}
+        {unread > 0 && (
+          <Button variant="outline" disabled={busy} onClick={() => mark(alerts.filter((a) => !seen?.has(a.id)))}>
+            Marcar todas como lidas
+          </Button>
+        )}
+        {seen && !alerts.length && <p>Nenhum alerta ativo. Você pode ajustar os avisos em Configurações.</p>}
+        {seen &&
+          alerts.map((a) => {
+            const Icon =
+              a.group === "card" ? CreditCard : a.group === "goal" ? Target : a.group === "budget" ? ChartPie : Wallet;
+            return (
+              <div
+                key={a.id}
+                className={"flex items-center gap-1 rounded-control p-2 " + (seen.has(a.id) ? "" : "bg-primary-subtle")}
+              >
+                <Icon className="size-4 shrink-0" />
+                <button
+                  disabled={busy}
+                  className="min-w-0 flex-1 break-words p-2 text-left text-sm"
+                  onClick={() => mark([a], false, a.url)}
+                >
+                  <strong>{a.title}</strong>
+                  <span className="block">{a.detail}</span>
+                </button>
+                {!seen.has(a.id) && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={"Marcar como lida " + a.title}
+                    disabled={busy}
+                    onClick={() => mark([a])}
+                  >
+                    <Check />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={"Dispensar " + a.title}
+                  disabled={busy}
+                  onClick={() => mark([a], true)}
+                >
+                  <X />
+                </Button>
+              </div>
+            );
+          })}
+        {recent.length > 0 && (
+          <details>
+            <summary className="cursor-pointer">Leituras recentes sem alerta ativo</summary>
+            {recent.map((h) => (
+              <p className="mt-2 text-sm" key={h.event}>
+                {h.title} · {h.detail} · {h.seen_at.slice(0, 10)}
+              </p>
+            ))}
+          </details>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
-
-

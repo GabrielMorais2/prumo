@@ -23,3 +23,7 @@
 - A reconciliação é sob demanda no acesso autenticado, não um agendamento em segundo plano. Se ninguém acessar, a cobrança aparece na próxima reconciliação.
 - A PWA armazena apenas arquivos estáticos públicos e a página offline. Rotas autenticadas, sessões, Supabase e dados financeiros não entram no cache.
 - No mobile, use a navegação inferior global; Recorrentes e Parceladas continuam dentro de Transações.
+
+## Etapa 13
+
+Use prumo_preferences, prumo_templates, prumo_rules e prumo_reads com a sessão autenticada. Preserve a separação entre ajustes patrimoniais e lançamentos de consumo. Revise apenas linhas visíveis e use finance_review para pendências simples.

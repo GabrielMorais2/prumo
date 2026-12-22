@@ -6,8 +6,16 @@ import { Button } from "@/components/ui/button";
 export default function ServiceWorkerRegistration() {
   const [update,setUpdate]=useState<ServiceWorker>();
   useEffect(() => {
-    document.documentElement.classList.toggle("privacy-mode",localStorage.getItem("prumo:privacy")==="true");
     if (!("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV === "development") {
+      // Turbopack reuses chunk URLs across edits. Retire the previous Prumo worker.
+      void navigator.serviceWorker.getRegistration("/").then(async (registration) => {
+        if (registration?.active?.scriptURL !== new URL("/sw.js", location.origin).href) return;
+        await registration.unregister();
+        await caches.delete("prumo-static-v1");
+      }).catch(() => undefined);
+      return;
+    }
     let active = true;
     void navigator.serviceWorker.register("/sw.js").then((registration) => {
       if (!active) return;
