@@ -15,7 +15,7 @@ import type { CreditCard, Invoice } from "@/lib/credit";
 import type { Account, Category, EntryKind, TransactionWrite } from "@/lib/types";
 
 export type EntryMode = "single" | "installment" | "recurring";
-export type EntryPreset = { cardId?: string; mode?: EntryMode; kind?: EntryKind; sourceId?: string; destinationId?: string; investmentReturn?: boolean; goalEntry?: GoalEntryOptions };
+export type EntryPreset = { cardId?: string; mode?: EntryMode; kind?: EntryKind; sourceId?: string; destinationId?: string; investmentReturn?: boolean; goalEntry?: GoalEntryOptions; description?:string; amount?:string; categoryId?:string; paymentMethod?:string };
 
 export default function GlobalEntryDialog({ preset, cards, invoices, accounts, positions, categories, balances, today, defaultDate, onClose, saveBank, onSaved }: {
   preset: EntryPreset;

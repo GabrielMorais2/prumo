@@ -88,3 +88,9 @@ cancelamento e antecipação estão detalhadas no [README](README.md).
 - **Patrimônio.** Bruto = saldos patrimoniais + crédito reconhecido em cartão. Líquido = bruto − obrigações de cartão − parcelas bancárias contratadas em aberto − despesas bancárias avulsas incorridas e em aberto. Pontos históricos usam a última data observada por mês e as regras de corte, com lacunas quando faltam referências ou alterações posteriores de parcelas impedem reconstrução confiável. A posição atual usa os saldos e obrigações atuais.
 - **Compromissos.** Próximos 30 dias e projeção de 12 meses usam vencimentos registrados a partir de hoje. Fatura prevista = saldo em aberto + cobranças de cartão previstas. Parcelas bancárias, receitas e aportes previstos têm valores próprios. Compras do cartão fazem parte da fatura.
 - **Orçamento e metas.** O comparativo de orçamento usa os meses completos e a configuração geral vigente. A evolução de metas soma alocações líquidas registradas, separadas do saldo bancário e do patrimônio.
+
+## PWA e recorrências automáticas (Etapa 12)
+
+A cobrança recorrente de cartão vencida é registrada como compra na fatura pela RPC `recurring_reconcile_cards`, chamada durante o carregamento autenticado de recorrências. A compra representa o registro do usuário no Prumo, não confirmação do emissor. Despesas ligadas a contas, receitas, aportes, transferências e pagamentos de fatura seguem pendentes até confirmação manual. A reconciliação é sob demanda, sem cron; vencimentos ocorridos sem acesso são tratados no próximo acesso. O service worker armazena somente arquivos públicos estáticos e a tela offline, sem cache de dados ou sessão.
+
+Favoritos e leituras de alertas são locais ao navegador e separados pelo e-mail autenticado. A busca e alertas usam consultas autenticadas; a edição em lote de categoria passa pela RPC com validação de todos os registros. Estados de preferência de notificação por grupo e rejeição de sugestões ainda não existem.

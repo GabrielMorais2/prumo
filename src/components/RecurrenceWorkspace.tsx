@@ -107,8 +107,9 @@ export default function RecurrenceWorkspace({series,occurrences,accounts,cards,s
               {(item.state==="scheduled"||item.state==="paused")&&<><Button size="sm" variant="ghost" onClick={()=>onAction({type:"edit",series:row,occurrence:item})}>Editar</Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={()=>control(row,"skip",item)}>Ignorar</Button>
                 {row.state!=="ended"&&<Button size="sm" variant="ghost" disabled={busy} onClick={()=>control(row,"cancel_future",item)}>Cancelar desta em diante</Button>}</>}
-              {(item.state==="scheduled"||(item.state==="posted"&&!item.card_id))&&<Button size="sm" variant="outline" onClick={()=>onAction({type:"post",series:row,occurrence:item})}>
-                {item.state==="posted"?"Alterar data":item.card_id?"Confirmar cobrança":row.kind==="transfer"?"Confirmar aporte":row.kind==="income"?"Receber":"Pagar"}</Button>}
+              {item.card_id&&item.state==="posted"&&<span className="self-center text-xs text-muted-foreground">Compra registrada automaticamente</span>}
+              {(item.state==="scheduled"&&!item.card_id||(item.state==="posted"&&!item.card_id))&&<Button size="sm" variant="outline" onClick={()=>onAction({type:"post",series:row,occurrence:item})}>
+                {item.state==="posted"?"Alterar data":row.kind==="transfer"?"Confirmar aporte":row.kind==="income"?"Receber":"Pagar"}</Button>}
             </div>
           </li>)}
         </ul>}

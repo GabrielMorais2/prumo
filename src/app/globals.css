@@ -3,6 +3,12 @@
 @tailwind utilities;
 
 @layer base {
+  .privacy-mode [data-money], .privacy-mode [data-numeric] {
+    color: transparent !important;
+    text-shadow: 0 0 8px rgb(var(--foreground) / 0.72);
+    user-select: none;
+  }
+
   body {
     @apply bg-background font-sans text-body text-foreground antialiased;
     font-variant-numeric: tabular-nums;

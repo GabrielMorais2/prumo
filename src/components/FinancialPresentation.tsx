@@ -16,7 +16,7 @@ const tones = {
 };
 
 export function FinancialValue({ value, large, className }: { value: bigint; large?: boolean; className?: string }) {
-  return <span className={cn("block break-words font-semibold tabular-nums", large ? "text-value-lg" : "text-value", className)}>{formatCents(value)}</span>;
+  return <span data-money className={cn("block break-words font-semibold tabular-nums", large ? "text-value-lg" : "text-value", className)}>{formatCents(value)}</span>;
 }
 
 export function FinancialSummaryCard({ label, value, icon: Icon, tone = "brand", children, compact, action }: {

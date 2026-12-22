@@ -122,6 +122,23 @@ test("lançamentos unificados e recorrências em PostgreSQL",async(t)=>{
     assert.equal((await rows("select status from credit_invoice_statements where id=$1",[actual.invoice_id]))[0].status,"paid");
   });
 
+  await t.test("reconcilia cobranças vencidas do cartão automaticamente e com idempotência",async()=>{
+    const id=await create({credit:true,start:"2024-05-15",count:2,value:"55.90"});
+    const [first,second]=await list(id);
+    assert.equal(first.state,"scheduled");
+    assert.equal(second.state,"scheduled");
+    const usedBefore=await limits();
+    assert.equal((await rows("select projected from credit_invoice_activity where invoice_id=$1",[first.invoice_id]))[0].projected,"55.90");
+    assert.equal((await rows("select recurring_reconcile_cards('2024-05-15') as count"))[0].count,1);
+    assert.equal((await list(id))[0].state,"posted");
+    assert.equal((await list(id))[1].state,"scheduled");
+    assert.equal((await rows("select purchased_on::text from credit_purchases where id=$1",[first.id]))[0].purchased_on,"2024-05-15");
+    await Promise.all([rows("select recurring_reconcile_cards('2024-06-15')"),rows("select recurring_reconcile_cards('2024-06-15')")]);
+    assert.deepEqual((await list(id)).map((item)=>item.state),["posted","posted"]);
+    assert.equal((await rows("select count(*)::int n from credit_purchases where id in($1,$2)",[first.id,second.id]))[0].n,2);
+    assert.equal(Math.round(Number(await limits())*100),Math.round(Number(usedBefore)*100)+11180);
+  });
+
   await t.test("quatro frequências, pausa, reativação, encerramento e estender horizonte",async()=>{
     for(const [frequency,every,unit,expected] of [
       ["weekly",2,"days","2024-02-14"],["fortnightly",1,"days","2024-02-14"],["annual",1,"days","2025-01-31"],

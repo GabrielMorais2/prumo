@@ -23,3 +23,9 @@ A Etapa 07 acrescenta metas financeiras como reservas virtuais, com destinaçõe
 A Etapa 08 entrega limites mensais, controle de gastos comprometidos, gestão de recorrência, distribuição por categoria e alertas no lançamento. A migration `202611270003` segue a migration de metas financeiras.
 
 A Etapa 10 moderniza a Visão geral e introduz Relatórios em quatro abas. A migration `202611270004` adiciona consultas analíticas sem novas tabelas. O módulo independente de planejamento e simuladores foi adiado.
+| 12 | PWA, navegação mobile e reconciliação de recorrências no cartão | Implementada no código. Aplicar migration `202612210001` por ambiente. |
+
+## Etapa 13
+
+Configurações básicas de perfil e recuperação de senha via Supabase Auth foram adicionadas, assim como ocultação visual local. Produtividade avançada, notificações internas e auditoria visual ampla continuam pendentes.
+| 13 | Configurações básicas, favoritos, busca, alertas e categoria em lote | Parcialmente implementada; faltam conciliação de saldo, regras de categoria, demais ações em lote, preferências/histórico de alertas e auditoria visual. |

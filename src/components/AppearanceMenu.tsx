@@ -1,7 +1,9 @@
 ﻿"use client";
 
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { Check, Download, LogOut, Monitor, Moon, Settings, Sun, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 
@@ -12,7 +14,23 @@ const choices = [
 ];
 
 export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut?: () => void }) {
+  const router=useRouter();
   const { theme, setTheme, resolvedTheme } = useTheme();
+  const [installPrompt,setInstallPrompt]=useState<Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}>();
+  const [installed,setInstalled]=useState(false);
+  const [ios,setIos]=useState(false);
+  useEffect(()=>{
+    const standalone=window.matchMedia("(display-mode: standalone)").matches || ("standalone" in window.navigator && Boolean((window.navigator as Navigator & {standalone?:boolean}).standalone));
+    setInstalled(standalone);
+    setIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
+    const capture=(event:Event)=>{event.preventDefault();setInstallPrompt(event as typeof installPrompt);};
+    window.addEventListener("beforeinstallprompt",capture);
+    window.addEventListener("appinstalled",()=>{setInstalled(true);setInstallPrompt(undefined);});
+    return ()=>window.removeEventListener("beforeinstallprompt",capture);
+  },[]);
+  async function install(){
+    if(installPrompt){await installPrompt.prompt();const result=await installPrompt.userChoice;if(result.outcome==="accepted")setInstallPrompt(undefined);}
+  }
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
@@ -38,6 +56,9 @@ export function AppearanceMenu({ email, onSignOut }: { email?: string; onSignOut
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
+          {!installed&&installPrompt&&<><Menu.Separator className="my-1 h-px bg-divider" /><Menu.Item onSelect={()=>void install()} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body outline-none data-[highlighted]:bg-primary-subtle"><Download className="size-4" aria-hidden /> Instalar Prumo</Menu.Item></>}
+          {!installed&&!installPrompt&&ios&&<Menu.Item disabled className="max-w-64 whitespace-normal px-3 py-2 text-caption text-muted-foreground">Para instalar: toque em Compartilhar e escolha “Adicionar à Tela de Início”.</Menu.Item>}
+          {onSignOut&&<><Menu.Separator className="my-1 h-px bg-divider"/><Menu.Item onSelect={()=>router.push("/settings")} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body outline-none data-[highlighted]:bg-primary-subtle"><Settings className="size-4" aria-hidden/>Configurações</Menu.Item></>}
           {onSignOut && <><Menu.Separator className="my-1 h-px bg-divider" />
             <Menu.Item onSelect={onSignOut} className="flex min-h-10 cursor-default items-center gap-2 rounded-control px-3 text-body text-expense outline-none data-[highlighted]:bg-expense-mark/10">
               <LogOut className="size-4" aria-hidden /> Sair

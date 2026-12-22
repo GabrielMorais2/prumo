@@ -22,10 +22,17 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
   const [pending, setPending] = useState(false);
+  const [recovery, setRecovery] = useState(()=>typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("recuperar")==="1");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if(recovery){
+      if(!email.trim()){setMsg("Informe seu e-mail para receber o link de recuperação.");return;}
+      setPending(true);setMsg("");
+      const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:new URL("/auth/callback?next=/reset-password",location.origin).href});
+      setMsg(error?"Não foi possível enviar o link. Confira o e-mail e tente novamente.":"Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.");setPending(false);return;
+    }
 
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const signup = submitter?.getAttribute("value") === "signup";
@@ -68,7 +75,7 @@ function LoginForm() {
             <BrandMark />
             <span className="font-display text-section font-semibold tracking-tight">{appName}</span>
           </div>
-          <h1 className="text-page font-semibold tracking-tight">Entre na sua conta</h1>
+          <h1 className="text-page font-semibold tracking-tight">{recovery?"Recuperar senha":"Entre na sua conta"}</h1>
           <p className="text-muted-foreground">Acompanhe seus gastos e planeje os próximos vencimentos.</p>
         </div>
         <form className="space-y-4" onSubmit={submit}>
@@ -77,8 +84,8 @@ function LoginForm() {
             <Input id="login-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="login-password" required>Senha</Label>
-            <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            {!recovery&&<><Label htmlFor="login-password" required>Senha</Label>
+            <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></>}
           </div>
           {(msg || confirmationFailed) && (
             <Notice tone={confirmationFailed ? "warning" : "info"}>
@@ -86,8 +93,10 @@ function LoginForm() {
             </Notice>
           )}
           <div className="space-y-2">
-            <Button type="submit" loading={pending} className="w-full">Entrar</Button>
-            <Button type="submit" value="signup" disabled={pending} variant="outline" className="w-full">Criar conta</Button>
+            <Button type="submit" loading={pending} className="w-full">{recovery?"Enviar link": "Entrar"}</Button>
+            {!recovery&&<><Button type="submit" value="signup" disabled={pending} variant="outline" className="w-full">Criar conta</Button>
+            <Button type="button" variant="link" className="w-full" onClick={()=>{setRecovery(true);setMsg("")}}>Esqueci minha senha</Button></>}
+            {recovery&&<Button type="button" variant="link" className="w-full" onClick={()=>{setRecovery(false);setMsg("")}}>Voltar para entrar</Button>}
           </div>
         </form>
       </Card>

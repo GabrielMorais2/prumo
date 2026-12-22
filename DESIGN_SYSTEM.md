@@ -165,3 +165,13 @@ O fluxo começa pelo tipo de movimentação e dá destaque ao valor monetário. 
 As transições de seleção e expansão usam 180 ms e são removidas quando o sistema solicita movimento reduzido. Os estilos reutilizam os raios, superfícies, cores de texto e estados do Prumo.
 
 Os cadastros de metas, contas, carteiras, categorias, posições, avaliações e orçamentos usam a mesma estrutura de formulário. Notas opcionais usam campos multilinha e mantêm as quebras de linha ao serem exibidas.
+
+## Mobile e PWA
+
+Em telas menores que `lg`, a navegação principal fica fixa no rodapé, respeita `safe-area-inset-bottom` e oferece Início, Transações, Novo, Cartões e Mais. Mais expõe os módulos restantes. A tela offline informa a falta de conexão e o service worker mantém apenas arquivos públicos/estáticos. A marca de instalação usa o violeta Prumo `#7C4DFF`.
+
+## Configurações
+
+O menu do perfil abre Configurações. O tema usa `next-themes`, a preferência de ocultação usa `privacy-mode` e a instalação continua no controle PWA existente. Valores ocultos recebem tratamento visual sem mudar o dado financeiro.
+
+A busca global usa atalho Ctrl+K/Command+K, dialog acessível e resultados agrupados por entidade, limitados por consulta. Os favoritos aparecem como chips roláveis e abrem o formulário global. A seleção em lote está restrita à página atual e a categoria em lote usa uma RPC atômica.

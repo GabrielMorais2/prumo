@@ -40,6 +40,10 @@ export type Occurrence = {
 export async function loadRecurrences(horizon: string) {
   const { error } = await supabase.rpc("recurring_generate", { p_horizon: horizon });
   if (error) throw error;
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Recife", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const { error: reconcileError } = await supabase.rpc("recurring_reconcile_cards", { p_through: `${part("year")}-${part("month")}-${part("day")}` });
+  if (reconcileError) throw reconcileError;
   const [series, occurrences] = await Promise.all([
     readPages<Series>((from, to) => supabase.from("recurring_series").select("*").order("description").order("id").range(from,to)),
     readPages<Occurrence>((from,to) => supabase.from("recurring_occurrence_feed").select("*").order("due_on").order("id").range(from,to)),

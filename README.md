@@ -262,3 +262,9 @@ e os [requisitos](REQUIREMENTS.md).
 
 Consulte [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) para tokens, componentes,
 temas e orientações de interface.
+
+## Validação da Etapa 13
+
+`npm.cmd run lint`, `npm.cmd exec tsc -- --noEmit`, `npm.cmd test -- --test-concurrency=1` e `npm.cmd run build` passaram nesta etapa. O modo serial evita esgotamento de memória do PGlite no executor Windows. Ainda não há testes E2E ou capturas visuais automatizadas configurados no repositório.
+
+A migration `202612220001_bulk_transaction_category.sql` acrescenta a RPC de categoria em lote. Aplicar ambas as migrations pendentes da etapa 12/13 por ambiente com `supabase db push`.

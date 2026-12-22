@@ -77,3 +77,15 @@ O shell existente reunia resumo, gráficos SVG por categoria e tabela detalhada.
 2. Usar RPCs autenticadas para agregar períodos, dimensões, patrimônio observado, orçamento e compromissos. Carregar listagem completa de lançamentos apenas nas áreas que a utilizam. A home consulta seis registros recentes.
 3. Carregar gráficos, comparações e painéis auxiliares de forma independente, com cancelamento de respostas obsoletas e recuperação por bloco.
 4. Reusar componentes e SVGs existentes com tokens semânticos de séries. A navegação por ponto e por categoria abre a mesma página de Transações e preserva o recorte e os filtros.
+
+## Etapa 12: PWA e mobile
+
+O manifest e os ícones ficam em `public`; `ServiceWorkerRegistration` registra o worker, que versiona cache apenas de arquivos públicos e recursos estáticos do Next. Navegação autenticada usa rede e falha para `offline.html`; não existe cache de API, Supabase ou dados pessoais. A navegação inferior reutiliza `setTab` e o diálogo global de lançamento. `loadRecurrences` chama `recurring_generate` e depois `recurring_reconcile_cards`, sem cron.
+
+## Configurações atuais
+
+Nome e e-mail usam `auth.updateUser`; mudança de e-mail segue a confirmação configurada no Supabase. Recuperação envia link para `/auth/callback?next=/reset-password`, com destino local validado. A preferência de privacidade é de apresentação e fica no `localStorage` do navegador.
+
+## Etapa 13 — produtividade e alertas disponíveis
+
+Favoritos locais por usuário podem ser criados em Configurações, usados pelo formulário global e salvos a partir de transações simples. A busca global consulta entidades em paralelo com limites por tipo e respeita RLS. A seleção da página de Transações limita-se aos registros carregados; a RPC `finance_bulk_category` atualiza categorias atomicamente e recusa recorrências e parcelas. Alertas de despesas/receitas pendentes até três dias e faturas próximas são derivados dos dados atuais; o estado lido é local. Não há envio de e-mail/push.

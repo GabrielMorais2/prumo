@@ -15,3 +15,11 @@
 - Trate orçamentos como limites mensais. Agregue os gastos em `financial_entries` pela competência e preserve o histórico de limites ao editar uma série. Alertas de orçamento são informativos.
 
 - Use `financial_entries`, as funções de saldo e os módulos existentes como fontes de gráficos e relatórios. Controle a data de corte, formate valores em centavos e preserve lacunas patrimoniais sem base histórica.
+
+## Etapa 12 — PWA e recorrências automáticas
+
+- Cobranças recorrentes no cartão são registradas como compras na primeira reconciliação autenticada após o vencimento; isso não confirma uma transação com a instituição. Contas, receitas, aportes, transferências e pagamentos de fatura continuam sujeitos à confirmação real.
+- A geração cria ocorrências previstas. A RPC `recurring_reconcile_cards` chama `recurring_post` com valor e data programados, sob bloqueio transacional e com idempotência. Não processa datas futuras. Ocorrências ignoradas/canceladas e séries pausadas/encerradas não são efetivadas.
+- A reconciliação é sob demanda no acesso autenticado, não um agendamento em segundo plano. Se ninguém acessar, a cobrança aparece na próxima reconciliação.
+- A PWA armazena apenas arquivos estáticos públicos e a página offline. Rotas autenticadas, sessões, Supabase e dados financeiros não entram no cache.
+- No mobile, use a navegação inferior global; Recorrentes e Parceladas continuam dentro de Transações.

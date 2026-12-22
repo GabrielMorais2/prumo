@@ -80,3 +80,15 @@ Aplique [007 — Orçamento mensal](supabase/migrations/202611270003_monthly_bud
 Aplique [008 — Relatórios financeiros](supabase/migrations/202611270004_financial_reports.sql), versão `202611270004`, após `202611270003` e antes de publicar o frontend. Use `supabase db push` no projeto vinculado ou execute a migration completa no SQL Editor.
 
 A migration cria `finance_report`, `finance_wealth_history`, `finance_report_budgets` e `finance_report_commitments`. São consultas com segurança de invocador e permissões explícitas para `authenticated`. Elas reutilizam views e RPCs financeiras já protegidas por RLS. As agregações de movimentações aceitam até 366 dias. As previsões consultam os vencimentos dos próximos 12 meses. As consultas transportam dinheiro como texto decimal e não persistem resultados de gráficos.
+
+## Migration 202612210001
+
+`recurring_reconcile_cards(date)` é uma RPC autenticada que seleciona ocorrências ativas de cartão vencidas, bloqueia cada linha e chama `recurring_post` com valor e data programados. O identificador único da ocorrência e o estado transacional evitam duplicação em chamadas concorrentes. Não muda despesas de conta para pagas nem receitas para recebidas. A RPC não usa cron; a aplicação a chama durante o carregamento financeiro.
+
+## Configurações e perfil
+
+O perfil usa apenas metadados do Supabase Auth (`display_name`) e o e-mail gerenciado pelo Auth. Preferências de privacidade atuais são locais ao navegador e não são sincronizadas entre dispositivos. Não há novas tabelas nesta parte.
+
+## Migration 202612220001
+
+`finance_bulk_category(uuid[],uuid)` permite alterar categoria em até 200 transações do usuário, sob bloqueio e validação total antes do update. Rejeita IDs duplicados, itens ausentes, parcelas, ocorrências recorrentes e categorias arquivadas ou incompatíveis. A operação é atômica.
