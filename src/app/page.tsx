@@ -47,14 +47,14 @@ import { readFavorites, writeFavorites, type FavoriteEntry } from "@/lib/favorit
 import { accountTypes, statusLabels, type Account, type AccountBalance, type Category, type Kind, type Transaction, type TransactionWrite } from "@/lib/types";
 
 const tabs = [
-  { id: "overview", label: "VisÃ£o geral", icon: LayoutGrid },
-  { id: "transactions", label: "TransaÃ§Ãµes", icon: List },
+  { id: "overview", label: "Visão geral", icon: LayoutGrid },
+  { id: "transactions", label: "Transações", icon: List },
   { id: "accounts", label: "Contas", icon: Wallet },
-  { id: "cards", label: "CartÃµes", icon: CardIcon },
+  { id: "cards", label: "Cartões", icon: CardIcon },
   { id: "investments", label: "Investimentos", icon: ChartNoAxesCombined },
   { id: "goals", label: "Metas financeiras", icon: Target },
-  { id: "budgets", label: "OrÃ§amentos", icon: ChartPie },
-  { id: "reports", label: "RelatÃ³rios", icon: LineChart },
+  { id: "budgets", label: "Orçamentos", icon: ChartPie },
+  { id: "reports", label: "Relatórios", icon: LineChart },
   { id: "categories", label: "Categorias", icon: Tag },
 ] as const;
 
@@ -246,7 +246,7 @@ function FinanceDashboard() {
       if (!active) return;
       if (categoryResult.error || accountResult.error || transactionResult.error || balanceResult.error || !creditResult
         || !installmentResult || !recurrenceResult || actualResult?.error || recentResult?.error || !positionResult || monthlyResult.error || !scopeResult || !valuationResult || historyResult?.error || obligationResult.error || !goalResult || budgetResult?.error) {
-        setLoadError("NÃ£o foi possÃ­vel carregar seus dados.");
+        setLoadError("Não foi possível carregar seus dados.");
       } else {
         setLoadError("");
         setCategories(categoryResult.data);
@@ -303,7 +303,7 @@ function FinanceDashboard() {
     if (!customRange) setPeriod(new Date(newYear, newMonth - 1, 1));
     if (!newEntry) {
       setRevision((value) => value + 1);
-      setFeedback("LanÃ§amento salvo.");
+      setFeedback("Lançamento salvo.");
       setActionError("");
     }
     setTransactionOpen(false);
@@ -333,7 +333,7 @@ function FinanceDashboard() {
     if(!selectedTransactions.length)return;
     const {data,error}=await supabase.rpc("finance_bulk_category",{p_ids:selectedTransactions,p_category:bulkCategory==="none"?null:bulkCategory});
     if(error){setActionError(error.message);return;}
-    setSelectedTransactions([]);setFeedback(`${data} lanÃ§amento(s) atualizado(s).`);setActionError("");setRevision((value)=>value+1);
+    setSelectedTransactions([]);setFeedback(`${data} lançamento(s) atualizado(s).`);setActionError("");setRevision((value)=>value+1);
   }
 
   async function applyBulkDelete(){
@@ -346,27 +346,27 @@ function FinanceDashboard() {
   async function archive(table: "accounts" | "categories", row: Account | Category) {
     const { error } = await supabase.from(table)
       .update({ archived_at: row.archived_at ? null : new Date().toISOString() }).eq("id", row.id).select("id").single();
-    setActionError(error ? "NÃ£o foi possÃ­vel atualizar o arquivamento." : "");
+    setActionError(error ? "Não foi possível atualizar o arquivamento." : "");
     if (!error) setRevision((value) => value + 1);
   }
 
   async function archiveCreditCard(card: CreditCard) {
     const { error } = await supabase.from("credit_cards")
       .update({ archived_at: card.archived_at ? null : new Date().toISOString() }).eq("id", card.id).select("id").single();
-    setActionError(error ? "NÃ£o foi possÃ­vel atualizar o cartÃ£o." : "");
+    setActionError(error ? "Não foi possível atualizar o cartão." : "");
     if (!error) setRevision((value) => value + 1);
   }
 
   async function removeTransaction(transaction: Transaction) {
     const transfer = transaction.kind === "transfer";
-    if (!await confirm({ title: transfer ? "Cancelar transferÃªncia?" : "Excluir lanÃ§amento?", description: transaction.description,
-      destructive: true, label: transfer ? "Cancelar transferÃªncia" : "Excluir" })) return;
+    if (!await confirm({ title: transfer ? "Cancelar transferência?" : "Excluir lançamento?", description: transaction.description,
+      destructive: true, label: transfer ? "Cancelar transferência" : "Excluir" })) return;
     const { error } = transaction.kind === "transfer"
       ? await supabase.rpc("finance_cancel_transfer", {p_id:transaction.id,p_expected_version:transaction.transfer_version})
       : await supabase.from("transactions").delete().eq("id", transaction.id).select("id").single();
     setActionError(error ? financialGoalError(error) : "");
     if (!error) {
-      setFeedback(transfer ? "TransferÃªncia cancelada." : "LanÃ§amento excluÃ­do.");
+      setFeedback(transfer ? "Transferência cancelada." : "Lançamento excluído.");
       setRevision((value) => value + 1);
     }
   }
@@ -382,7 +382,7 @@ function FinanceDashboard() {
 
   async function signOut() {
     const { error } = await supabase.auth.signOut();
-    if (error) setActionError("NÃ£o foi possÃ­vel sair. Tente novamente.");
+    if (error) setActionError("Não foi possível sair. Tente novamente.");
     else router.replace("/login");
   }
 
@@ -549,7 +549,7 @@ function FinanceDashboard() {
       invoice.cycle_month <= queryEnd && Boolean(invoiceActivity.get(invoice.id)?.item_count))
   )) ?? [];
   const metrics = [
-    { label: customRange ? "Resultado do perÃ­odo" : "Resultado mensal", actual: actualIncome-actualExpenses, total: balance, icon: Wallet, tone: "balance" as const },
+    { label: customRange ? "Resultado do período" : "Resultado mensal", actual: actualIncome-actualExpenses, total: balance, icon: Wallet, tone: "balance" as const },
     { label: "Receitas", actual: actualIncome, total: income, icon: ArrowUpRight, tone: "income" as const },
     { label: "Despesas", actual: actualExpenses, total: expenses, icon: ArrowDownLeft, tone: "expense" as const },
   ];
@@ -562,17 +562,17 @@ function FinanceDashboard() {
       <MobileNavigation current={tab} onNavigate={setTab} onNew={()=>setGlobalPreset({})} />
       <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
         <div className="mx-auto max-w-screen-2xl space-y-6">
-          <PageHeader title={tabs.find((item) => item.id === tab)?.label ?? "VisÃ£o geral"}>
+          <PageHeader title={tabs.find((item) => item.id === tab)?.label ?? "Visão geral"}>
               <GlobalSearch />
               <NotificationCenter transactions={notificationEntries} invoices={creditData?.invoices??[]} cards={creditData?.cards??[]} today={today} onNavigate={setTab}/>
               <AppearanceMenu email={user.email} onSignOut={signOut} />
               <Dialog open={Boolean(globalPreset)} onOpenChange={(open)=>setGlobalPreset(open?{}:undefined)}>
-                <DialogTrigger asChild><Button disabled={loaded!==loadKey||Boolean(loadError)}><Plus /> Novo lanÃ§amento</Button></DialogTrigger>
+                <DialogTrigger asChild><Button disabled={loaded!==loadKey||Boolean(loadError)}><Plus /> Novo lançamento</Button></DialogTrigger>
                 {globalPreset&&<GlobalEntryDialog preset={globalPreset} cards={creditData?.cards??[]} invoices={creditData?.invoices??[]}
                   accounts={accounts} positions={positions} categories={categories} balances={todayBalances} today={today} defaultDate={defaultDate}
                   onClose={()=>setGlobalPreset(undefined)} saveBank={(entry)=>saveTransaction(entry,true)}
                   onSaved={(mode,id,budgetEntry)=>{
-                    setGlobalPreset(undefined);setFeedback("LanÃ§amento salvo.");setRevision((value)=>value+1);
+                    setGlobalPreset(undefined);setFeedback("Lançamento salvo.");setRevision((value)=>value+1);
                     checkBudget(budgetEntry);
                     if(mode==="installment"&&id)window.history.pushState(null,"",planUrl(id));
                     if(mode==="recurring")setTransactionView("recurring");
@@ -609,18 +609,18 @@ function FinanceDashboard() {
               </Dialog>
               <Dialog open={Boolean(recurrenceAction)} onOpenChange={(open)=>{if(!open)setRecurrenceAction(undefined);}}>
                 {recurrenceAction&&<RecurrenceDialog action={recurrenceAction} accounts={accounts} categories={categories} today={today}
-                  onClose={()=>setRecurrenceAction(undefined)} onSaved={()=>{setRecurrenceAction(undefined);setFeedback("RecorrÃªncia atualizada.");setRevision((value)=>value+1);}}/>}
+                  onClose={()=>setRecurrenceAction(undefined)} onSaved={()=>{setRecurrenceAction(undefined);setFeedback("Recorrência atualizada.");setRevision((value)=>value+1);}}/>}
               </Dialog>
           </PageHeader>
 
-          {favorites.length>0&&<nav aria-label="LanÃ§amentos favoritos" className="flex max-w-full gap-2 overflow-x-auto pb-1">{favorites.slice(0,6).map((favorite)=><Button key={favorite.id} size="sm" variant="outline" className="shrink-0" onClick={()=>setGlobalPreset({kind:favorite.kind,description:favorite.description,amount:favorite.amount,categoryId:favorite.categoryId,sourceId:favorite.accountId,cardId:favorite.cardId,paymentMethod:favorite.paymentMethod})}>{favorite.name}</Button>)}</nav>}
+          {favorites.length>0&&<nav aria-label="Lançamentos favoritos" className="flex max-w-full gap-2 overflow-x-auto pb-1">{favorites.slice(0,6).map((favorite)=><Button key={favorite.id} size="sm" variant="outline" className="shrink-0" onClick={()=>setGlobalPreset({kind:favorite.kind,description:favorite.description,amount:favorite.amount,categoryId:favorite.categoryId,sourceId:favorite.accountId,cardId:favorite.cardId,paymentMethod:favorite.paymentMethod})}>{favorite.name}</Button>)}</nav>}
 
-          {tab==="transactions"&&<nav aria-label="VisÃµes de transaÃ§Ãµes" className="flex flex-wrap gap-1">
+          {tab==="transactions"&&<nav aria-label="Visões de transações" className="flex flex-wrap gap-1">
             {[["all","Todas"],["recurring","Recorrentes"],["installments","Parceladas"]].map(([value,label])=>
               <Button key={value} variant="ghost" className="aria-pressed:bg-primary-subtle aria-pressed:text-primary-ink"
                 aria-pressed={value==="all"?allTransactions:transactionView===value} onClick={()=>setTransactionView(value)}>{label}</Button>)}
           </nav>}
-          {showHome && <p className="text-sm text-muted-foreground">Acompanhe o fluxo do mÃªs, os saldos e os prÃ³ximos vencimentos.</p>}
+          {showHome && <p className="text-sm text-muted-foreground">Acompanhe o fluxo do mês, os saldos e os próximos vencimentos.</p>}
           {tab !== "categories" && tab !== "cards" && !(tab==="transactions"&&transactionView==="installments") && !(allTransactions&&customRange) && <MonthSelector label={monthLabel} value={start.slice(0,7)}
             onChange={showHome||tab==="reports"?(value)=>{const [y,m]=value.split("-").map(Number);setPeriod(new Date(y,m-1,1))}:undefined}
             onPrevious={() => setPeriod(new Date(year, month - 1, 1))} onNext={() => setPeriod(new Date(year, month + 1, 1))} />}
@@ -640,7 +640,7 @@ function FinanceDashboard() {
               setSubCategoryFilter("all");setAccountFilter("all");setCardFilter("all");setTimingFilter("all");setDrillCutOff("");
             }} />}
 
-          {allTransactions&&selectedTransactions.length>0&&<Card className="flex flex-wrap items-center gap-3 rounded-card border-primary/30 p-3"><span className="text-sm font-medium">{selectedTransactions.length} selecionado(s)</span><FinanceSelect id="bulk-category" label="Nova categoria" value={bulkCategory} onChange={setBulkCategory} options={[{value:"none",label:"Sem categoria"},...categories.filter((item)=>!item.archived_at).map((item)=>({value:item.id,label:item.name}))]}/><Button size="sm" onClick={()=>void applyBulkCategory()} disabled={selectedTransactions.length>200}>Aplicar categoria</Button><Button size="sm" variant="destructive" onClick={()=>void applyBulkDelete()} disabled={selectedTransactions.length>200}>Excluir selecionados</Button><Button size="sm" variant="ghost" onClick={()=>setSelectedTransactions([])}>Limpar seleÃ§Ã£o</Button><span className="text-xs text-muted-foreground">Somente lanÃ§amentos bancÃ¡rios simples; cartÃµes, parcelas e recorrÃªncias nÃ£o sÃ£o elegÃ­veis.</span></Card>}
+          {allTransactions&&selectedTransactions.length>0&&<Card className="flex flex-wrap items-center gap-3 rounded-card border-primary/30 p-3"><span className="text-sm font-medium">{selectedTransactions.length} selecionado(s)</span><FinanceSelect id="bulk-category" label="Nova categoria" value={bulkCategory} onChange={setBulkCategory} options={[{value:"none",label:"Sem categoria"},...categories.filter((item)=>!item.archived_at).map((item)=>({value:item.id,label:item.name}))]}/><Button size="sm" onClick={()=>void applyBulkCategory()} disabled={selectedTransactions.length>200}>Aplicar categoria</Button><Button size="sm" variant="destructive" onClick={()=>void applyBulkDelete()} disabled={selectedTransactions.length>200}>Excluir selecionados</Button><Button size="sm" variant="ghost" onClick={()=>setSelectedTransactions([])}>Limpar seleção</Button><span className="text-xs text-muted-foreground">Somente lançamentos bancários simples; cartões, parcelas e recorrências não são elegíveis.</span></Card>}
 
           {budgetNotice && <Notice>{budgetNotice}</Notice>}
           {actionError && <Notice tone="error">{actionError}</Notice>}
@@ -666,7 +666,7 @@ function FinanceDashboard() {
             <RecurrenceWorkspace {...recurring} cards={creditData?.cards??[]} accounts={accounts} today={today} start={queryStart} end={queryEnd}
               horizon={horizon} selectedOccurrence={searchParams.get("ocorrencia")} onNew={()=>setGlobalPreset({mode:"recurring"})}
               onAction={setRecurrenceAction} onChange={()=>setRevision((value)=>value+1)} onExtend={(date)=>{
-                if(date>maxHorizon){setActionError("A projeÃ§Ã£o pode ser estendida em atÃ© cinco anos.");return;}
+                if(date>maxHorizon){setActionError("A projeção pode ser estendida em até cinco anos.");return;}
                 setActionError("");setExtendedHorizon(date);
               }}/>
           ) : tab === "transactions" && transactionView==="installments" && installmentData ? (
@@ -706,11 +706,11 @@ function FinanceDashboard() {
           ) : tab === "accounts" ? (
             <>
             <Card className="grid gap-4 border-border p-5 sm:grid-cols-3">
-              <div><p className="text-sm text-muted-foreground">Saldo disponÃ­vel acumulado</p><FinancialValue value={availableTotal} /></div>
-              <div><p className="text-sm text-muted-foreground">Saldo disponÃ­vel previsto</p><FinancialValue value={forecastTotal} /></div>
-              <div><p className="text-sm text-muted-foreground">PatrimÃ´nio total</p><FinancialValue value={netWorth} /></div>
-              <div><p className="text-sm text-muted-foreground">PatrimÃ´nio lÃ­quido estimado hoje</p><FinancialValue value={netAssetsToday} /></div>
-              <div><p className="text-sm text-muted-foreground">Previsto apÃ³s parcelas e cobranÃ§as previstas no cartÃ£o</p>
+              <div><p className="text-sm text-muted-foreground">Saldo disponível acumulado</p><FinancialValue value={availableTotal} /></div>
+              <div><p className="text-sm text-muted-foreground">Saldo disponível previsto</p><FinancialValue value={forecastTotal} /></div>
+              <div><p className="text-sm text-muted-foreground">Patrimônio total</p><FinancialValue value={netWorth} /></div>
+              <div><p className="text-sm text-muted-foreground">Patrimônio líquido estimado hoje</p><FinancialValue value={netAssetsToday} /></div>
+              <div><p className="text-sm text-muted-foreground">Previsto após parcelas e cobranças previstas no cartão</p>
                 <FinancialValue value={forecastTotal - cardInstallmentForecast - recurringCardForecast} /></div>
             </Card>
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Contas cadastradas">
@@ -720,11 +720,11 @@ function FinanceDashboard() {
                 return (
                   <Card key={account.id} id={`finance-account-${account.id}`} tabIndex={-1} className="rounded-card border-border p-5 focus:border-primary">
                     <h2 className="flex items-center gap-3 font-semibold"><Wallet className="size-5 text-primary-ink" />{account.name}</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">{accountTypes[account.type]}{account.archived_at ? " Â· Arquivada" : ""}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{accountTypes[account.type]}{account.archived_at ? " · Arquivada" : ""}</p>
                     <dl className="mt-5 space-y-3 text-sm">
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo inicial</dt><dd>{formatCents(cents(account.initial_balance))}</dd></div>
-                      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">MovimentaÃ§Ã£o efetiva do mÃªs</dt><dd>{formatCents(cents(values?.period_movement ?? "0"))}</dd></div>
-                      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo bancÃ¡rio acumulado</dt><dd>{formatCents(cents(values?.accumulated ?? "0"))}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Movimentação efetiva do mês</dt><dd>{formatCents(cents(values?.period_movement ?? "0"))}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo bancário acumulado</dt><dd>{formatCents(cents(values?.accumulated ?? "0"))}</dd></div>
                       <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo previsto</dt><dd>{formatCents(cents(values?.forecast ?? "0"))}</dd></div>
                       {reserve&&(reserve.eligible||cents(reserve.reserved)>0n)&&<>
                         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Saldo efetivo hoje</dt><dd>{formatCents(cents(reserve.balance))}</dd></div>
@@ -745,10 +745,10 @@ function FinanceDashboard() {
             </>
           ) : (
             <>
-              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Resumo do mÃªs">
+              <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Resumo do mês">
                 {metrics.map(({ label, actual, total, icon, tone }) => (
                   <FinancialSummaryCard key={label} label={label} value={actual} icon={icon} tone={tone}>
-                    <p>Realizado Â· Previsto final <span className="tabular-nums">{formatCents(total)}</span></p>
+                    <p>Realizado · Previsto final <span className="tabular-nums">{formatCents(total)}</span></p>
                     {tone !== "balance" && <p>A efetivar <span className="tabular-nums">{formatCents(total - actual)}</span></p>}
                   </FinancialSummaryCard>
                 ))}
@@ -756,22 +756,22 @@ function FinanceDashboard() {
 
               <Card className="overflow-hidden rounded-card border-border">
                 <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-                  <h2 className="font-semibold">{customRange ? "MovimentaÃ§Ãµes do perÃ­odo" : "MovimentaÃ§Ãµes do mÃªs"}</h2>
+                  <h2 className="font-semibold">{customRange ? "Movimentações do período" : "Movimentações do mês"}</h2>
                   <FinanceSelect id="entry-sort" label="Ordenar por" hideLabel value={sort} onChange={setSort}
                     options={[{value:"newest",label:"Mais recentes"},{value:"oldest",label:"Mais antigas"},{value:"highest",label:"Maior valor"}]} />
                 </div>
-                <div className="overflow-x-auto" role="region" aria-label="Tabela de transaÃ§Ãµes" tabIndex={0}>
+                <div className="overflow-x-auto" role="region" aria-label="Tabela de transações" tabIndex={0}>
                   <table role="table" className="financial-table sm:min-w-[40rem]">
                     <thead role="rowgroup">
                       <tr role="row">
-                        {allTransactions&&<th role="columnheader" scope="col" className="px-3"><input type="checkbox" aria-label="Selecionar lanÃ§amentos visÃ­veis" checked={displayRows.flat().filter((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id).every((item)=>selectedTransactions.includes(item.id))&&displayRows.flat().some((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id)} onChange={(event)=>{const eligible=displayRows.flat().filter((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id).map((item)=>item.id);setSelectedTransactions((current)=>event.target.checked?[...new Set([...current,...eligible])]:current.filter((id)=>!eligible.includes(id)))}}/></th>}
-                        <th role="columnheader" scope="col" className="px-5 py-3 font-medium">DescriÃ§Ã£o</th>
-                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">CompetÃªncia</th>
+                        {allTransactions&&<th role="columnheader" scope="col" className="px-3"><input type="checkbox" aria-label="Selecionar lançamentos visíveis" checked={displayRows.flat().filter((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id).every((item)=>selectedTransactions.includes(item.id))&&displayRows.flat().some((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id)} onChange={(event)=>{const eligible=displayRows.flat().filter((item)=>item.entry_source==="core"&&item.kind!=="transfer"&&!item.installment_plan_id&&!item.recurring_occurrence_id).map((item)=>item.id);setSelectedTransactions((current)=>event.target.checked?[...new Set([...current,...eligible])]:current.filter((id)=>!eligible.includes(id)))}}/></th>}
+                        <th role="columnheader" scope="col" className="px-5 py-3 font-medium">Descrição</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Competência</th>
                         <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Status</th>
                         <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Categoria</th>
-                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Conta / cartÃ£o</th>
+                        <th role="columnheader" scope="col" className="px-3 py-3 font-medium">Conta / cartão</th>
                         <th role="columnheader" scope="col" className="whitespace-nowrap px-5 py-3 text-right font-medium">Valor</th>
-                        {tab === "transactions" && <th role="columnheader" scope="col" className="px-3 py-3 text-right font-medium">AÃ§Ãµes</th>}
+                        {tab === "transactions" && <th role="columnheader" scope="col" className="px-3 py-3 text-right font-medium">Ações</th>}
                       </tr>
                     </thead>
                     <tbody role="rowgroup">
@@ -803,11 +803,11 @@ function FinanceDashboard() {
                                 href={planUrl(transaction.installment_plan_id)}>{transaction.description}</Link>
                                 : transaction.recurring_occurrence_id ? <Link className="text-primary-ink hover:underline"
                                   href={occurrenceUrl(transaction.recurring_occurrence_id)}>{transaction.description}</Link> : transaction.description}
-                              <span className="block text-xs text-muted-foreground">{transaction.investment_nature ? investmentLabels[transaction.investment_nature] : transfer?"TransferÃªncia":transaction.installment_plan_id?"Parcelado":
-                                transaction.recurring_occurrence_id?"Recorrente":creditMovement?"CartÃ£o de crÃ©dito":"Ãšnico"}</span>
-                              {relatedGoals?.size ? <button type="button" className="block text-left text-xs text-primary-ink hover:underline" onClick={()=>setTab("goals")}>Metas Â· {[...relatedGoals].join(", ")}</button> : null}
+                              <span className="block text-xs text-muted-foreground">{transaction.investment_nature ? investmentLabels[transaction.investment_nature] : transfer?"Transferência":transaction.installment_plan_id?"Parcelado":
+                                transaction.recurring_occurrence_id?"Recorrente":creditMovement?"Cartão de crédito":"Único"}</span>
+                              {relatedGoals?.size ? <button type="button" className="block text-left text-xs text-primary-ink hover:underline" onClick={()=>setTab("goals")}>Metas · {[...relatedGoals].join(", ")}</button> : null}
                             </td>
-                            <td role="cell" data-label="CompetÃªncia" className="whitespace-nowrap px-3 py-3 text-muted-foreground">{transaction.date.split("-").reverse().join("/")}</td>
+                            <td role="cell" data-label="Competência" className="whitespace-nowrap px-3 py-3 text-muted-foreground">{transaction.date.split("-").reverse().join("/")}</td>
                             <td role="cell" data-label="Status" className="whitespace-nowrap px-3 py-3 text-muted-foreground">
                               <StatusBadge status={overdue ? "overdue" : transaction.status} label={overdue ? "Atrasado" : transfer && transaction.status === "pending" ? "Previsto" : statusLabels[transaction.status]} />
                               {!transfer && transaction.due_date && <span className="block text-xs">Venc. {transaction.due_date.split("-").reverse().join("/")}</span>}
@@ -816,10 +816,10 @@ function FinanceDashboard() {
                             <td role="cell" data-label="Categoria" className="px-3 py-3 text-muted-foreground">
                               <span className="inline-flex items-center gap-2">
                                 {category && <CategoryIcon category={category} />}
-                                {category?.name ?? (transfer ? "â€”" : "Sem categoria")}
+                                {category?.name ?? (transfer ? "—" : "Sem categoria")}
                               </span>
                             </td>
-                            <td role="cell" data-label="Conta ou cartÃ£o" className="px-3 py-3 text-muted-foreground">
+                            <td role="cell" data-label="Conta ou cartão" className="px-3 py-3 text-muted-foreground">
                               {accountMap.get(transaction.account_id ?? "") ?? cardMap.get(transaction.card_id ?? "") ?? "Sem conta"}
                               {transfer && <span className="block">â†’ {accountMap.get(transaction.destination_account_id ?? "")}</span>}
                             </td>
@@ -846,14 +846,14 @@ function FinanceDashboard() {
                   </table>
                 </div>
                 {!coreVisible.length && (
-                  <EmptyState title={transactions.length ? "Sem resultados na tabela" : "Sem transaÃ§Ãµes neste perÃ­odo"}
-                    description={tab === "transactions" && invoicesInPeriod.length ? "Os lanÃ§amentos de cartÃ£o estÃ£o nas faturas abaixo." :
-                      transactions.length ? "Altere os filtros para ver outras transaÃ§Ãµes." : undefined} />
+                  <EmptyState title={transactions.length ? "Sem resultados na tabela" : "Sem transações neste período"}
+                    description={tab === "transactions" && invoicesInPeriod.length ? "Os lançamentos de cartão estão nas faturas abaixo." :
+                      transactions.length ? "Altere os filtros para ver outras transações." : undefined} />
                 )}
               </Card>
               {tab === "transactions" && invoicesInPeriod.length > 0 && (
-                <section className="space-y-3" aria-label="Faturas de cartÃ£o">
-                  <h2 className="font-semibold">Faturas de cartÃ£o</h2>
+                <section className="space-y-3" aria-label="Faturas de cartão">
+                  <h2 className="font-semibold">Faturas de cartão</h2>
                   {invoicesInPeriod.map((invoice) => {
                     const activity=invoiceActivity.get(invoice.id);
                     const matching=visible.filter((item)=>item.invoice_id===invoice.id);
@@ -867,9 +867,9 @@ function FinanceDashboard() {
                         setExpandedInvoices((previous) => previous[invoice.id] === expanded ? previous : { ...previous, [invoice.id]: expanded });
                       }}>
                         <summary className="cursor-pointer px-5 py-4 text-sm font-medium">
-                          <span>{cardMap.get(invoice.card_id)} Â· {cycleLabel(invoice.cycle_month)} <StatusBadge status={invoice.status} label={invoiceStatus[invoice.status]} /></span>
-                          <span className="mt-1 block text-xs text-muted-foreground">Vence {shortDate(invoice.due_on)} Â· Total {formatCents(cents(invoice.payments)+cents(invoice.remaining))}
-                            {" Â· "}Pago {money(invoice.payments)} Â· Restante {money(invoice.remaining)} Â· {activity?.item_count??0} lanÃ§amento(s)</span>
+                          <span>{cardMap.get(invoice.card_id)} · {cycleLabel(invoice.cycle_month)} <StatusBadge status={invoice.status} label={invoiceStatus[invoice.status]} /></span>
+                          <span className="mt-1 block text-xs text-muted-foreground">Vence {shortDate(invoice.due_on)} · Total {formatCents(cents(invoice.payments)+cents(invoice.remaining))}
+                            {" · "}Pago {money(invoice.payments)} · Restante {money(invoice.remaining)} · {activity?.item_count??0} lançamento(s)</span>
                           {activity&&cents(activity.projected)>0n&&<span className="block text-xs text-primary-ink">Previsto adicional {money(activity.projected)}</span>}
                           {!unconstrained&&<span className="block text-xs text-muted-foreground">Subtotal das compras no filtro {formatCents(subtotal)}</span>}
                         </summary>
